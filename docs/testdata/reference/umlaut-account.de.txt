@@ -1,9 +1,9 @@
-ns_quickcheck V  host=gw-01  modus=offline  fenster=1000000h  regeln=2026-11-05d  cli=none  TS
+ns_quickcheck V  host=gw-01  modus=offline  fenster=1000000h  regeln=2026-11-12b  cli=none  TS
 Quelle: REPO/docs/testdata/fixtures/umlaut-account
 Whitelist: nicht vorhanden (REPO/ns_quickcheck.whitelist); alle Befunde ungefiltert
 
 == 1 Build ==
-  [OK]    Build 14.1-73.49 enthaelt alle 13 Fix(es) fuer 14.1 der Regeldatei
+  [OK]    Build 14.1-73.57 enthaelt alle 41 Fix(es) fuer 14.1 der Regeldatei
   [INFO]  Letzter Boot: 2026-10-06 12:55 (N Tage)
 
 == 2 Exposure ==
@@ -48,5 +48,5 @@ Offene Punkte:
   - Offizieller Citrix-IoC-Scan (Console oder Support) als zweite Meinung, falls die Appliance vor dem Fix exponiert war.
 
 
-Erstellt mit netscaler-quickcheck V (Regelstand 2026-11-05d), Apache 2.0, ceterion AG: ceterion.com/netscaler-quickcheck
-RESULT host=gw-01 build=14.1-73.49 mode=offline cli=none window=1000000h saml=0 vuln96=0 vuln_open=0 vuln63=0 vuln79=0 isn_open=0 traces=0 mitigation=0 unsaved=0 save_missing=0 compromise=0 red=0 yellow=1 orange=0 blocked_seen=0 trusted_seen=0 shell_sessions=0 shell_suspect=0 crashes=0 new=0 gone=0 lang=de coverage=full action=INVESTIGATE rules=2026-11-05d script_sha256=X rules_sha256=16e84e91f227cb1eb8fe173de573a04096e3ddae248665a2b995bfe5dc48cb44 msg_sha256=X custom=none custom_sha256=none cve_custom=0 cve_conflict=0 runtime=Ns
+Erstellt mit netscaler-quickcheck V (Regelstand 2026-11-12b), Apache 2.0, ceterion AG: ceterion.com/netscaler-quickcheck
+RESULT host=gw-01 build=14.1-73.57 mode=offline cli=none window=1000000h saml=0 vuln96=0 vuln_open=0 vuln63=0 vuln79=0 isn_open=0 traces=0 mitigation=0 unsaved=0 save_missing=0 compromise=0 red=0 yellow=1 orange=0 blocked_seen=0 trusted_seen=0 shell_sessions=0 shell_suspect=0 crashes=0 new=0 gone=0 lang=de coverage=full action=INVESTIGATE rules=2026-11-12b script_sha256=X rules_sha256=e830d4bf97e2dd965c76bbab0d694bd8cd54f9b1460cc2f5dafbb01af30a0bf6 msg_sha256=X custom=none custom_sha256=none cve_custom=0 cve_conflict=0 runtime=Ns

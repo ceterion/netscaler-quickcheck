@@ -13,6 +13,14 @@ Deutsch und führend. Englische Fassung: [CHANGELOG.md](CHANGELOG.md), späteste
 - `--compare` mit Hash-Diff statt mtime, Cron und `httpd.conf` im Vergleich
 - Stock-Listen und Stock-Hashes für 13.1 und FIPS
 
+## v18.10 (2026-11-13)
+
+Fensterfilter der Absturzprüfung auf FreeBSD wirksam (awk ohne `{n}`), Plattform-Lint dafür; CVE-Zeilen mit Code je CVE im Vergleich; `RELEASED_<train>` für den veröffentlichten Build; Regelstand 2026-11-12b mit Stock-Hash 14.1-73.58.
+
+## v18.9 (2026-11-12)
+
+Regelstand 2026-11-12: CTX697305 mit 28 CVEs (Fix 14.1-73.57, 13.1-64.39, FIPS 73.58 und 37.293); CVE-2026-120868 ohne Konfigbedingung. Script unverändert.
+
 ## v18.8 (2026-11-06)
 
 Absturz-Ereignisse vor dem Fensterbeginn werden verworfen; Reichweite des Logbestands aus der ersten lesbaren Datumszeile; Testhaken `QC_NOW` für Fixtures mit Fenstergrenzen.

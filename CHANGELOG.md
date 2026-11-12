@@ -13,6 +13,14 @@ English summary. The German version [CHANGELOG.de.md](CHANGELOG.de.md) is leadin
 - `--compare` with hash diff instead of mtime, cron and `httpd.conf` included in the comparison
 - Stock lists and stock hashes for 13.1 and FIPS
 
+## v18.10 (2026-11-13)
+
+Crash window filter effective on FreeBSD (awk without `{n}`), platform lint for it; CVE lines with a per-CVE code in the comparison; `RELEASED_<train>` for the published build; rules stand 2026-11-12b with stock hash 14.1-73.58.
+
+## v18.9 (2026-11-12)
+
+Rules stand 2026-11-12: CTX697305 with 28 CVEs (fix 14.1-73.57, 13.1-64.39, FIPS 73.58 and 37.293); CVE-2026-120868 without configuration condition. Script unchanged.
+
 ## v18.8 (2026-11-06)
 
 Crash events before the window start are dropped; log stock reach from the first readable date line; test hook `QC_NOW` for fixtures with window boundaries.

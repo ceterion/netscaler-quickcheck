@@ -790,3 +790,5 @@ Ein Feldbefund gehört nie in ein Issue (die Adresse ist dein Befund, die Fundst
 | v22 | 2026-10-20 | Verdict-Begriffe `UPDATE`, `INVESTIGATE` |
 | v21 | 2026-10-15 | Script-V15, Release-Struktur |
 | v5 bis v20 | 2026-10-08 bis 10-14 | Entwicklungsstände, siehe CHANGELOG.md |
+
+**CTX697305 (12.11.2026):** 28 CVEs, Fix-Builds 14.1-73.57, 13.1-64.39, 14.1-FIPS 73.58, 13.1-FIPS/NDcPP 37.293. CVE-2026-120868 (Packet Processing, CVSS 9.3) hat keine Konfigbedingung: jede Appliance unter dem Fix-Build ist Rot. Die übrigen Bedingungen folgen den Prüfmustern des Bulletins (Annahmen im Zeilentext der Regeldatei). Kein Workaround, keine bekannten Indikatoren; Abstürze von nsppe/nsaaad auf ungefixtem Build sind der Hinweis. CVE-2026-111348: alte `httperror.log`-Rotationen können Anmeldematerial enthalten, nach dem Upgrade sichern und löschen.

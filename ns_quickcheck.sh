@@ -16,7 +16,7 @@
 # NetScaler ADC / Gateway - Sicherheits-Triage auf der Appliance: ein Lauf, ein Verdict. Entstanden fuer CTX697096,
 # CTX697174 und CTX697191, gebaut fuer die Bulletins danach.
 #
-# Version : 18.8 (2026-11-06)
+# Version : 18.10 (2026-11-13)
 # Autor   : ceterion AG, Jens Miltenberger
 # Plattform: NetScaler 13.1 / 14.1 (FreeBSD), /bin/sh. Offline auch Linux/macOS/WSL.
 # Dateien : ns_quickcheck.conf (optional), ns_quickcheck.rules, ns_quickcheck.whitelist (optional)
@@ -61,6 +61,13 @@
 # Exit-Codes: 0 OK, 1 INVESTIGATE, 2 UPDATE oder FORENSICS_FIRST, 3 Fehler
 #
 # Changelog
+#   18.10 2026-11-13 Fensterfilter der Absturzpruefung (18.8) wirkte auf FreeBSD nicht: awk-Intervall {4} ist dort kein Regex;
+#                    ausgeschriebene Zeichenklassen, Plattform-Lint 7. Kompakte CVE-Zeilen im JSON tragen den Code BUILD_VULN_<CVE>
+#                    statt BUILD_VULN_JSON_PREFIX (Vergleich zeigt neue und weggefallene CVEs einzeln). RELEASED_<train> aus
+#                    der Regeldatei: Ziel-Build-Zeile nennt den veroeffentlichten Build, wenn er vom Fix-Stand abweicht (73.57/73.58).
+#   18.9  2026-11-12 Regelstand 2026-11-12: CTX697305 (28 CVEs, Fix 14.1-73.57 / 13.1-64.39 / FIPS 73.58 und 37.293); Script
+#                    Fixtures auf 14.1-73.57 gehoben (Stock-Hash fuer 73.57 noch unbekannt). logs_in_window() nutzt QC_NOW (Testhaken),
+#                    sonst haengt die Fixture crash-old an der Uhr des Rechners.
 #   18.8  2026-11-06 Absturz-Ereignisse vor dem Fensterbeginn werden verworfen (Lab: elf Tage alte Segfaults als Rot, weil nur die
 #                    Datei nach Aenderungszeit gewaehlt wurde); Ereignisse ohne lesbaren Zeitstempel bleiben. Reichweite des Logbestands
 #                    aus der ersten Zeile mit lesbarem Datum (erste 50 Zeilen) statt der ersten Zeile.
@@ -399,7 +406,7 @@
 PATH=/netscaler:/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin; export PATH
 LC_ALL=C; export LC_ALL
 umask 077
-VERSION="18.8"; RULES_MIN="2026-10-23"   # aeltere Regeldateien laufen, aber Pruefungen ohne ihre Variablen entfallen
+VERSION="18.10"; RULES_MIN="2026-10-23"   # aeltere Regeldateien laufen, aber Pruefungen ohne ihre Variablen entfallen
 SELF="$0"; case "$SELF" in /*) ;; *) SELF="$(pwd)/$SELF" ;; esac
 SELFDIR=$(cd "$(dirname "$SELF")" 2>/dev/null && pwd || dirname "$SELF")
 BASE_DIR=/var/nssnapshot
@@ -1229,7 +1236,8 @@ else
     grep -q '^SAMLOPEN ' "$WORK/cve.txt" && VULN9=1
     grep -q '^OPEN CVE-2026-1096[0-9]* CTX697263' "$WORK/cve.txt" && VULN63=1
     VULN96=0; grep -q '^OPEN CVE-2026-8877[0-9] CTX697096' "$WORK/cve.txt" && VULN96=1
-    inf "$(msg BUILD_TARGET "$TRAIN" "$FIXMAX")" 1
+    _trv=$(printf '%s' "$TRAIN" | tr '.-' '__'); eval "_rel=\${RELEASED_$_trv:-}"
+    if [ -n "$_rel" ] && [ "$_rel" != "$FIXMAX" ]; then inf "$(msg BUILD_TARGET_RELEASED "$TRAIN" "$_rel" "$FIXMAX")" 1; else inf "$(msg BUILD_TARGET "$TRAIN" "$FIXMAX")" 1; fi
   else
     _nc=$(echo "$ROWS" | grep -c '\[custom\]')
     _bx=$( [ "${_nc:-0}" -gt 0 ] && msg BUILD_FIX_SPLIT_FRAG "$((NOK - _nc))" "$_nc" || msg BUILD_FIX_RULES_FRAG ); _bn=$( [ "${NNA:-0}" -gt 0 ] && msg BUILD_FIX_NA_FRAG "$NNA" ); grn "$(msg BUILD_ALL_FIXED_OK "$BUILD" "$NOK" "$TRAIN" "$_bx" "$_bn")" 1
@@ -1238,7 +1246,7 @@ else
   grep '^ISN' "$WORK/cve.txt" | sed 's/^ISN //' > "$WORK/isn.txt"
 fi
 grep '^OPEN' "$WORK/cve.txt" 2>/dev/null | awk -v p="$(msg BUILD_VULN_JSON_PREFIX)" '{ sub(/^OPEN /, ""); print p " " $0 }' >> "$JRED"
-grep '^OPEN' "$WORK/cve.txt" 2>/dev/null | awk -v p="$(msg BUILD_VULN_JSON_PREFIX)" '{ sub(/^OPEN /, ""); printf "R\tBUILD_VULN_JSON_PREFIX\t%s\n", p " " $0 }' >> "$JFIND"
+grep '^OPEN' "$WORK/cve.txt" 2>/dev/null | awk -v p="$(msg BUILD_VULN_JSON_PREFIX)" '{ sub(/^OPEN /, ""); c=$1; gsub(/-/, "_", c); printf "R\tBUILD_VULN_%s\t%s\n", c, p " " $0 }' >> "$JFIND"
 if [ -n "$CONFBUILD" ] && [ -n "$BUILD" ] && [ "$CONFBUILD" != "$BUILD" ]; then
   flag_yel "$(msg BUILD_CONF_NOT_SAVED_YEL "$CONFBUILD" "$BUILD")"; SAVE_MISSING=1
 fi
@@ -1333,7 +1341,10 @@ fi
 hdr "$(msg HDR_BLOCK4 "${HOURS}")"
 # =============================================================================
 MINS=$((HOURS * 60))
-logs_in_window() { find "$LOGDIR" -maxdepth 1 -name "$1" -mmin -"$MINS" 2>/dev/null | sort; }
+logs_in_window() { # Dateien mit Aenderungszeit im Fenster; bei QC_NOW (Testhaken, offline) Fenster relativ zum festen Bezugszeitpunkt
+  if [ "$MODE" = offline ] && [ -n "${QC_NOW:-}" ] && [ "$NOW" = "$QC_NOW" ]; then
+    find "$LOGDIR" -maxdepth 1 -name "$1" 2>/dev/null | WS=$((NOW - MINS * 60)) perl -ne 'chomp; @s=stat($_); print "$_\n" if @s && $s[9] >= $ENV{WS}' | sort
+  else find "$LOGDIR" -maxdepth 1 -name "$1" -mmin -"$MINS" 2>/dev/null | sort; fi; }
 NSLOGS=$(logs_in_window 'ns.log*'; logs_in_window 'nsvpn.log*'; logs_in_window 'messages*'; logs_in_window 'notice.log*')
 # Logcache (18.3): einmal entpacken und deduplizieren, wenn die Archive zusammen unter LOG_CACHE_MAX_MB liegen
 NSLOGS_CACHE=""
@@ -1530,7 +1541,7 @@ else
       $5=="escalate" { k="ESC" SUBSEP ++m; ord[++n]=k; ep[k]="(Pitboss)"; eid[k]="-"; ed[k]=$1; et[k]=$2; es[k]=mesc " " $6 }
       END { for (i=1;i<=n;i++) { k=ord[i]; printf "%s %s\t%s\t%s\t%s\t%s\n", ed[k], et[k], ep[k], eid[k], (es[k]==""?"-":es[k]), (k in rs ? rs[k] : "-") } }' | sort -r > "$WORK/crash_events.tsv"
     # 18.8: Ereignisse vor dem Fensterbeginn verwerfen (Dateiauswahl nach Aenderungszeit genuegt nicht); ohne lesbaren Zeitstempel bleiben sie
-    _ws=$(fmtdate "$WIN_START"); awk -F'\t' -v ws="$_ws" '{ ts=$1; if (ts ~ /^[0-9]{4}-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]/ && substr(ts,1,16) < substr(ws,1,16)) next; print }' "$WORK/crash_events.tsv" > "$WORK/crash_events_win.tsv"; mv "$WORK/crash_events_win.tsv" "$WORK/crash_events.tsv"
+    _ws=$(fmtdate "$WIN_START"); awk -F'\t' -v ws="$_ws" '{ ts=$1; if (ts ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]/ && substr(ts,1,16) < substr(ws,1,16)) next; print }' "$WORK/crash_events.tsv" > "$WORK/crash_events_win.tsv"; mv "$WORK/crash_events_win.tsv" "$WORK/crash_events.tsv"
     NCR=$(grep -c . "$WORK/crash_events.tsv")
     # Core-Verzeichnisse im Fenster (auch ohne Logzeile, etwa nach Rotation)
     # Core-Belege: Verzeichnisse /var/core/<n> (aelteres Muster) und Dateien /var/core/<proc>-<pid> (Standardmuster %N-%P)

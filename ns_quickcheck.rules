@@ -29,7 +29,7 @@
 # Bestehende Werte werden nie gekuerzt oder ersetzt (Ausnahme FIX_*), damit alte Vektoren pruefbar bleiben.
 # Aenderungshistorie mit Belegen: ns_quickcheck.rules.changelog.md
 
-RULES_VERSION="2026-11-05d"
+RULES_VERSION="2026-11-12b"
 RULES_FORMAT="2"
 RULES_SOURCE="Lab 27.10. (Crash-Formate), CTX697096, CTX697174, CTX697191, CISA KEV, CISA SIGMA 261399 r1, CERT-EU 28.09., Mandiant/GTIG 29.09., watchTowr 28.09. und 07.10., Unit 42 30.09., LevelBlue 02.10., Sygnia 01.10., SOCRadar 07.10. (Daten nur mit Fundstelle beim Erstautor; Zusammenstellungen Dritter sind Verweise), Zscaler ThreatLabz 16.10., CTX697263 22.10."
 
@@ -50,6 +50,9 @@ RULES_SOURCE="Lab 27.10. (Crash-Formate), CTX697096, CTX697174, CTX697191, CISA 
 # +2026-10-15c CTX697096 (Direktabruf 15.10., "Steps to determine"): CVE-2026-88773 bis 88777 mit Konfigurationsbedingungen; gleicher Fix-Build wie 88771. Zitate im Changelog
 # +2026-10-22 CTX697096 (27.09., Direktabruf 22.10.): CVE-2026-88772 und 88778 fuer 13.1-FIPS und 14.1-FIPS ergaenzt; Fix-Builds gelten laut "What Customers Should Do" fuer alle CVEs des Bulletins
 # +2026-10-23 CTX697263 (22.10., Citrix-Blog "Protecting NetScaler Management Access" als lesbare Erstquelle, Unit 42 und Zscaler 21.10. zum Mechanismus): PHP2Shell CVE-2026-109618 und 109619 im Management-Portal (PHP); Bedingung all, weil das Portal auf der NSIP immer laeuft. Vorbehalt: Citrix nennt "vor 13.1-64.28", warnt aber, dass die Console 13.1-64.23 faelschlich meldet; bis der CTX-Volltext das klaert, gilt 64.28. 13.1-NDcPP (Fix 37.282) ist als Train im Format nicht vorgesehen und wird wie 13.1-FIPS behandelt.
+# +2026-11-12 CTX697305 (12.11., Betreiber-Kopie des Bulletin-Texts, Klasse a; Fix-Builds durch unabhaengige Zusammenfassung vom 12.11. bestaetigt): 28 CVEs, 9 kritisch,
+#   keine Ausnutzung bekannt, kein Workaround. 120868 (Packet Processing 9.3) ohne Konfigbedingung: jede Appliance unter 14.1-73.57 / 13.1-64.39 / 14.1-FIPS 73.58 / 13.1-FIPS 37.293 ist Rot.
+#   Annahmen bei 107408, 111346, 111349, 120866 im Zeilentext markiert; Tippfehler des Bulletins (-dnsoOverHttps, enABLED) korrigiert, cg prueft ohne Gross-/Kleinschreibung.
 CVE_TABLE='
 CTX697096::CVE-2026-88771::14.1::73.37::all::Pre-Auth RCE CVSS 9.5, aktiv ausgenutzt, oeffentliches Tooling
 CTX697096::CVE-2026-88771::13.1::64.23::all::Pre-Auth RCE CVSS 9.5, aktiv ausgenutzt, oeffentliches Tooling
@@ -103,17 +106,134 @@ CTX697263::CVE-2026-109619::14.1::73.49::all::PHP2Shell: wiederverwendeter Reque
 CTX697263::CVE-2026-109619::13.1::64.32::all::PHP2Shell: wiederverwendeter Request-Zustand nach Freigabe, RCE im Management-Portal, CVSS 4.0 9.2
 CTX697263::CVE-2026-109619::14.1-FIPS::73.49::all::PHP2Shell: wiederverwendeter Request-Zustand nach Freigabe, RCE im Management-Portal, CVSS 4.0 9.2
 CTX697263::CVE-2026-109619::13.1-FIPS::37.286::all::PHP2Shell: wiederverwendeter Request-Zustand nach Freigabe, RCE im Management-Portal, CVSS 4.0 9.2
+CTX697305::CVE-2026-120868::14.1::73.57::all::Packet Processing, Speicherkorruption (CWE-119), RCE oder DoS, CVSS 4.0 9.3; jede Appliance unter dem Fix-Build, keine Konfigbedingung
+CTX697305::CVE-2026-120868::13.1::64.39::all::Packet Processing, Speicherkorruption (CWE-119), RCE oder DoS, CVSS 4.0 9.3; jede Appliance unter dem Fix-Build, keine Konfigbedingung
+CTX697305::CVE-2026-120868::14.1-FIPS::73.58::all::Packet Processing, Speicherkorruption (CWE-119), RCE oder DoS, CVSS 4.0 9.3; jede Appliance unter dem Fix-Build, keine Konfigbedingung
+CTX697305::CVE-2026-120868::13.1-FIPS::37.293::all::Packet Processing, Speicherkorruption (CWE-119), RCE oder DoS, CVSS 4.0 9.3; jede Appliance unter dem Fix-Build, keine Konfigbedingung
+CTX697305::CVE-2026-107407::14.1::73.57::conf:^add (lb|cs) vserver [^ ]+ SMPP ::SMPP-vServer, Speicherkorruption (CWE-119), CVSS 4.0 9.3
+CTX697305::CVE-2026-107407::13.1::64.39::conf:^add (lb|cs) vserver [^ ]+ SMPP ::SMPP-vServer, Speicherkorruption (CWE-119), CVSS 4.0 9.3
+CTX697305::CVE-2026-107407::14.1-FIPS::73.58::conf:^add (lb|cs) vserver [^ ]+ SMPP ::SMPP-vServer, Speicherkorruption (CWE-119), CVSS 4.0 9.3
+CTX697305::CVE-2026-107407::13.1-FIPS::37.293::conf:^add (lb|cs) vserver [^ ]+ SMPP ::SMPP-vServer, Speicherkorruption (CWE-119), CVSS 4.0 9.3
+CTX697305::CVE-2026-107408::14.1::73.57::conf:^set dns parameter .*-recursion ENABLED|^add dns profile .*-recursiveResolution ENABLED|^add (lb|cs) vserver [^ ]+ (DNS|DNS_TCP|DOT) |^add (lb|cs) vserver [^ ]+ SSL .*-dnsOverHttps ENABLED::DNS-LB oder rekursive Aufloesung, Out-of-bounds Write (CWE-787), CVSS 4.0 9.3; Bulletin nennt die Bedingungen als Einzelzeilen (Annahme: eine genuegt)
+CTX697305::CVE-2026-107408::13.1::64.39::conf:^set dns parameter .*-recursion ENABLED|^add dns profile .*-recursiveResolution ENABLED|^add (lb|cs) vserver [^ ]+ (DNS|DNS_TCP|DOT) |^add (lb|cs) vserver [^ ]+ SSL .*-dnsOverHttps ENABLED::DNS-LB oder rekursive Aufloesung, Out-of-bounds Write (CWE-787), CVSS 4.0 9.3; Bulletin nennt die Bedingungen als Einzelzeilen (Annahme: eine genuegt)
+CTX697305::CVE-2026-107408::14.1-FIPS::73.58::conf:^set dns parameter .*-recursion ENABLED|^add dns profile .*-recursiveResolution ENABLED|^add (lb|cs) vserver [^ ]+ (DNS|DNS_TCP|DOT) |^add (lb|cs) vserver [^ ]+ SSL .*-dnsOverHttps ENABLED::DNS-LB oder rekursive Aufloesung, Out-of-bounds Write (CWE-787), CVSS 4.0 9.3; Bulletin nennt die Bedingungen als Einzelzeilen (Annahme: eine genuegt)
+CTX697305::CVE-2026-107408::13.1-FIPS::37.293::conf:^set dns parameter .*-recursion ENABLED|^add dns profile .*-recursiveResolution ENABLED|^add (lb|cs) vserver [^ ]+ (DNS|DNS_TCP|DOT) |^add (lb|cs) vserver [^ ]+ SSL .*-dnsOverHttps ENABLED::DNS-LB oder rekursive Aufloesung, Out-of-bounds Write (CWE-787), CVSS 4.0 9.3; Bulletin nennt die Bedingungen als Einzelzeilen (Annahme: eine genuegt)
+CTX697305::CVE-2026-107409::14.1::73.57::conf:^add (lb|cs) vserver [^ ]+ SSL .*-dnsOverHttps ENABLED::DNS over HTTPS, Double Free (CWE-415), CVSS 4.0 9.3; Bulletin schreibt -dnsoOverHttps (Tippfehler), Muster auf -dnsOverHttps
+CTX697305::CVE-2026-107409::13.1::64.39::conf:^add (lb|cs) vserver [^ ]+ SSL .*-dnsOverHttps ENABLED::DNS over HTTPS, Double Free (CWE-415), CVSS 4.0 9.3; Bulletin schreibt -dnsoOverHttps (Tippfehler), Muster auf -dnsOverHttps
+CTX697305::CVE-2026-107409::14.1-FIPS::73.58::conf:^add (lb|cs) vserver [^ ]+ SSL .*-dnsOverHttps ENABLED::DNS over HTTPS, Double Free (CWE-415), CVSS 4.0 9.3; Bulletin schreibt -dnsoOverHttps (Tippfehler), Muster auf -dnsOverHttps
+CTX697305::CVE-2026-107409::13.1-FIPS::37.293::conf:^add (lb|cs) vserver [^ ]+ SSL .*-dnsOverHttps ENABLED::DNS over HTTPS, Double Free (CWE-415), CVSS 4.0 9.3; Bulletin schreibt -dnsoOverHttps (Tippfehler), Muster auf -dnsOverHttps
+CTX697305::CVE-2026-107410::14.1::73.57::conf:^add lb vserver [^ ]+ PUSH ::NetScaler-Push-vServer, Heap Overflow (CWE-122), CVSS 4.0 9.3
+CTX697305::CVE-2026-107410::13.1::64.39::conf:^add lb vserver [^ ]+ PUSH ::NetScaler-Push-vServer, Heap Overflow (CWE-122), CVSS 4.0 9.3
+CTX697305::CVE-2026-107410::14.1-FIPS::73.58::conf:^add lb vserver [^ ]+ PUSH ::NetScaler-Push-vServer, Heap Overflow (CWE-122), CVSS 4.0 9.3
+CTX697305::CVE-2026-107410::13.1-FIPS::37.293::conf:^add lb vserver [^ ]+ PUSH ::NetScaler-Push-vServer, Heap Overflow (CWE-122), CVSS 4.0 9.3
+CTX697305::CVE-2026-107411::14.1::73.57::conf:^add lb vserver [^ ]+ RTSP |^add lsn group .*-rtspalg ENABLED::RTSP-LB oder LSN mit RTSP ALG, Speicherkorruption (CWE-119), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-107411::13.1::64.39::conf:^add lb vserver [^ ]+ RTSP |^add lsn group .*-rtspalg ENABLED::RTSP-LB oder LSN mit RTSP ALG, Speicherkorruption (CWE-119), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-107411::14.1-FIPS::73.58::conf:^add lb vserver [^ ]+ RTSP |^add lsn group .*-rtspalg ENABLED::RTSP-LB oder LSN mit RTSP ALG, Speicherkorruption (CWE-119), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-107411::13.1-FIPS::37.293::conf:^add lb vserver [^ ]+ RTSP |^add lsn group .*-rtspalg ENABLED::RTSP-LB oder LSN mit RTSP ALG, Speicherkorruption (CWE-119), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-107412::14.1::73.57::conf:^add (vpn|authentication) vserver ::Gateway (SSL VPN, ICA Proxy, CVPN, RDP Proxy) oder AAA-vServer, Speicherkorruption (CWE-119), CVSS 4.0 9.5
+CTX697305::CVE-2026-107412::13.1::64.39::conf:^add (vpn|authentication) vserver ::Gateway (SSL VPN, ICA Proxy, CVPN, RDP Proxy) oder AAA-vServer, Speicherkorruption (CWE-119), CVSS 4.0 9.5
+CTX697305::CVE-2026-107412::14.1-FIPS::73.58::conf:^add (vpn|authentication) vserver ::Gateway (SSL VPN, ICA Proxy, CVPN, RDP Proxy) oder AAA-vServer, Speicherkorruption (CWE-119), CVSS 4.0 9.5
+CTX697305::CVE-2026-107412::13.1-FIPS::37.293::conf:^add (vpn|authentication) vserver ::Gateway (SSL VPN, ICA Proxy, CVPN, RDP Proxy) oder AAA-vServer, Speicherkorruption (CWE-119), CVSS 4.0 9.5
+CTX697305::CVE-2026-107413::14.1::73.57::conf:^add authentication samlAction ::SAML SP (samlAction), Heap Overflow (CWE-122), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-107413::13.1::64.39::conf:^add authentication samlAction ::SAML SP (samlAction), Heap Overflow (CWE-122), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-107413::14.1-FIPS::73.58::conf:^add authentication samlAction ::SAML SP (samlAction), Heap Overflow (CWE-122), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-107413::13.1-FIPS::37.293::conf:^add authentication samlAction ::SAML SP (samlAction), Heap Overflow (CWE-122), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-107414::14.1::73.57::conf:^add authentication webAuthAction ::WebAuth-Action, Heap Overflow (CWE-122), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-107414::13.1::64.39::conf:^add authentication webAuthAction ::WebAuth-Action, Heap Overflow (CWE-122), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-107414::14.1-FIPS::73.58::conf:^add authentication webAuthAction ::WebAuth-Action, Heap Overflow (CWE-122), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-107414::13.1-FIPS::37.293::conf:^add authentication webAuthAction ::WebAuth-Action, Heap Overflow (CWE-122), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-107415::14.1::73.57::conf:^add authentication emailAction ::Email-OTP (emailAction), Heap Overflow (CWE-122), CVSS 4.0 9.3
+CTX697305::CVE-2026-107415::13.1::64.39::conf:^add authentication emailAction ::Email-OTP (emailAction), Heap Overflow (CWE-122), CVSS 4.0 9.3
+CTX697305::CVE-2026-107415::14.1-FIPS::73.58::conf:^add authentication emailAction ::Email-OTP (emailAction), Heap Overflow (CWE-122), CVSS 4.0 9.3
+CTX697305::CVE-2026-107415::13.1-FIPS::37.293::conf:^add authentication emailAction ::Email-OTP (emailAction), Heap Overflow (CWE-122), CVSS 4.0 9.3
+CTX697305::CVE-2026-111340::14.1::73.57::conf:^add authentication ldapAction .*-KBAttribute |^add authentication emailAction ::KBA (ldapAction mit KBAttribute) oder Email-Action, Stack Overflow (CWE-121), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-111340::13.1::64.39::conf:^add authentication ldapAction .*-KBAttribute |^add authentication emailAction ::KBA (ldapAction mit KBAttribute) oder Email-Action, Stack Overflow (CWE-121), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-111340::14.1-FIPS::73.58::conf:^add authentication ldapAction .*-KBAttribute |^add authentication emailAction ::KBA (ldapAction mit KBAttribute) oder Email-Action, Stack Overflow (CWE-121), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-111340::13.1-FIPS::37.293::conf:^add authentication ldapAction .*-KBAttribute |^add authentication emailAction ::KBA (ldapAction mit KBAttribute) oder Email-Action, Stack Overflow (CWE-121), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-111341::14.1::73.57::conf:^add authentication certAction ::Client-Zertifikat (certAction), Buffer Overflow (CWE-120), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-111341::13.1::64.39::conf:^add authentication certAction ::Client-Zertifikat (certAction), Buffer Overflow (CWE-120), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-111341::14.1-FIPS::73.58::conf:^add authentication certAction ::Client-Zertifikat (certAction), Buffer Overflow (CWE-120), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-111341::13.1-FIPS::37.293::conf:^add authentication certAction ::Client-Zertifikat (certAction), Buffer Overflow (CWE-120), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-111342::14.1::73.57::conf:^add (vpn|authentication) vserver ::LDAP-Authentifizierung an Gateway oder AAA-vServer, Buffer Overflow (CWE-120), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-111342::13.1::64.39::conf:^add (vpn|authentication) vserver ::LDAP-Authentifizierung an Gateway oder AAA-vServer, Buffer Overflow (CWE-120), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-111342::14.1-FIPS::73.58::conf:^add (vpn|authentication) vserver ::LDAP-Authentifizierung an Gateway oder AAA-vServer, Buffer Overflow (CWE-120), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-111342::13.1-FIPS::37.293::conf:^add (vpn|authentication) vserver ::LDAP-Authentifizierung an Gateway oder AAA-vServer, Buffer Overflow (CWE-120), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-111343::14.1::73.57::conf:^add (vpn|authentication) vserver ::Authentifizierungs-Request an Gateway oder AAA-vServer, Buffer Overflow (CWE-120), lokal, CVSS 4.0 6.9
+CTX697305::CVE-2026-111343::13.1::64.39::conf:^add (vpn|authentication) vserver ::Authentifizierungs-Request an Gateway oder AAA-vServer, Buffer Overflow (CWE-120), lokal, CVSS 4.0 6.9
+CTX697305::CVE-2026-111343::14.1-FIPS::73.58::conf:^add (vpn|authentication) vserver ::Authentifizierungs-Request an Gateway oder AAA-vServer, Buffer Overflow (CWE-120), lokal, CVSS 4.0 6.9
+CTX697305::CVE-2026-111343::13.1-FIPS::37.293::conf:^add (vpn|authentication) vserver ::Authentifizierungs-Request an Gateway oder AAA-vServer, Buffer Overflow (CWE-120), lokal, CVSS 4.0 6.9
+CTX697305::CVE-2026-111344::14.1::73.57::conf:^add authentication epaAction |^add aaa preauthenticationpolicy |^(set vpn parameter|add vpn sessionAction) .*-clientSecurity ::EPA/EPAS (epaAction, Preauthentication, clientSecurity), Speicherkorruption (CWE-119), CVSS 4.0 9.3
+CTX697305::CVE-2026-111344::13.1::64.39::conf:^add authentication epaAction |^add aaa preauthenticationpolicy |^(set vpn parameter|add vpn sessionAction) .*-clientSecurity ::EPA/EPAS (epaAction, Preauthentication, clientSecurity), Speicherkorruption (CWE-119), CVSS 4.0 9.3
+CTX697305::CVE-2026-111344::14.1-FIPS::73.58::conf:^add authentication epaAction |^add aaa preauthenticationpolicy |^(set vpn parameter|add vpn sessionAction) .*-clientSecurity ::EPA/EPAS (epaAction, Preauthentication, clientSecurity), Speicherkorruption (CWE-119), CVSS 4.0 9.3
+CTX697305::CVE-2026-111344::13.1-FIPS::37.293::conf:^add authentication epaAction |^add aaa preauthenticationpolicy |^(set vpn parameter|add vpn sessionAction) .*-clientSecurity ::EPA/EPAS (epaAction, Preauthentication, clientSecurity), Speicherkorruption (CWE-119), CVSS 4.0 9.3
+CTX697305::CVE-2026-111345::14.1::73.57::all::Request Handling, Reboot-Schleife (CWE-119), DoS, lokal, CVSS 4.0 6.9; jede auf dem Datenpfad erreichbare Appliance
+CTX697305::CVE-2026-111345::13.1::64.39::all::Request Handling, Reboot-Schleife (CWE-119), DoS, lokal, CVSS 4.0 6.9; jede auf dem Datenpfad erreichbare Appliance
+CTX697305::CVE-2026-111345::14.1-FIPS::73.58::all::Request Handling, Reboot-Schleife (CWE-119), DoS, lokal, CVSS 4.0 6.9; jede auf dem Datenpfad erreichbare Appliance
+CTX697305::CVE-2026-111345::13.1-FIPS::37.293::all::Request Handling, Reboot-Schleife (CWE-119), DoS, lokal, CVSS 4.0 6.9; jede auf dem Datenpfad erreichbare Appliance
+CTX697305::CVE-2026-111346::14.1::73.57::conf:^(add|set) ns httpProfile .*-http2 ENABLED::HTTP/2 im HTTP-Profil, Out-of-bounds Write (CWE-787), CVSS 4.0 8.3; Annahme: Profil mit http2 reicht, Bindung an vServer nicht geprueft (nshttp_default_profile gilt fuer alle vServer ohne -httpProfileName)
+CTX697305::CVE-2026-111346::13.1::64.39::conf:^(add|set) ns httpProfile .*-http2 ENABLED::HTTP/2 im HTTP-Profil, Out-of-bounds Write (CWE-787), CVSS 4.0 8.3; Annahme: Profil mit http2 reicht, Bindung an vServer nicht geprueft (nshttp_default_profile gilt fuer alle vServer ohne -httpProfileName)
+CTX697305::CVE-2026-111346::14.1-FIPS::73.58::conf:^(add|set) ns httpProfile .*-http2 ENABLED::HTTP/2 im HTTP-Profil, Out-of-bounds Write (CWE-787), CVSS 4.0 8.3; Annahme: Profil mit http2 reicht, Bindung an vServer nicht geprueft (nshttp_default_profile gilt fuer alle vServer ohne -httpProfileName)
+CTX697305::CVE-2026-111346::13.1-FIPS::37.293::conf:^(add|set) ns httpProfile .*-http2 ENABLED::HTTP/2 im HTTP-Profil, Out-of-bounds Write (CWE-787), CVSS 4.0 8.3; Annahme: Profil mit http2 reicht, Bindung an vServer nicht geprueft (nshttp_default_profile gilt fuer alle vServer ohne -httpProfileName)
+CTX697305::CVE-2026-111347::14.1::73.57::conf:B64DECODE::B64DECODE in Policy-Ausdruecken oder AppFW, Heap Overflow (CWE-122), DoS, CVSS 4.0 8.7; laut Bulletin jeder Treffer betroffen
+CTX697305::CVE-2026-111347::13.1::64.39::conf:B64DECODE::B64DECODE in Policy-Ausdruecken oder AppFW, Heap Overflow (CWE-122), DoS, CVSS 4.0 8.7; laut Bulletin jeder Treffer betroffen
+CTX697305::CVE-2026-111347::14.1-FIPS::73.58::conf:B64DECODE::B64DECODE in Policy-Ausdruecken oder AppFW, Heap Overflow (CWE-122), DoS, CVSS 4.0 8.7; laut Bulletin jeder Treffer betroffen
+CTX697305::CVE-2026-111347::13.1-FIPS::37.293::conf:B64DECODE::B64DECODE in Policy-Ausdruecken oder AppFW, Heap Overflow (CWE-122), DoS, CVSS 4.0 8.7; laut Bulletin jeder Treffer betroffen
+CTX697305::CVE-2026-111348::14.1::73.57::all::Logging (CWE-532): /var/log/httperror.log kann nach einem Logout Anmeldematerial enthalten, lokaler Lesezugriff, CVSS 4.0 6.9; nach dem Upgrade alte httperror.log-Rotationen sichern und loeschen, Sessions beenden
+CTX697305::CVE-2026-111348::13.1::64.39::all::Logging (CWE-532): /var/log/httperror.log kann nach einem Logout Anmeldematerial enthalten, lokaler Lesezugriff, CVSS 4.0 6.9; nach dem Upgrade alte httperror.log-Rotationen sichern und loeschen, Sessions beenden
+CTX697305::CVE-2026-111348::14.1-FIPS::73.58::all::Logging (CWE-532): /var/log/httperror.log kann nach einem Logout Anmeldematerial enthalten, lokaler Lesezugriff, CVSS 4.0 6.9; nach dem Upgrade alte httperror.log-Rotationen sichern und loeschen, Sessions beenden
+CTX697305::CVE-2026-111348::13.1-FIPS::37.293::all::Logging (CWE-532): /var/log/httperror.log kann nach einem Logout Anmeldematerial enthalten, lokaler Lesezugriff, CVSS 4.0 6.9; nach dem Upgrade alte httperror.log-Rotationen sichern und loeschen, Sessions beenden
+CTX697305::CVE-2026-111349::14.1::73.57::conf:^add appfw profile .*-(xmlSQLInjectionAction|xmlXSSAction|xmlDoSAction|xmlFormat|multipleHeaderAction|inferContentTypeXmlPayloadAction|postBodyLimitSignature|apiSpec|grpc)::AppFW-Dekompression (XML, Multipart, Content-Type-Inferenz, Body-Signatur, API-Spec, gRPC), Heap Overflow (CWE-122), lokal, CVSS 4.0 6.9; Annahme: Bulletin-Regex verlangt alle Optionen in einer Zeile, hier eine Option je Profil
+CTX697305::CVE-2026-111349::13.1::64.39::conf:^add appfw profile .*-(xmlSQLInjectionAction|xmlXSSAction|xmlDoSAction|xmlFormat|multipleHeaderAction|inferContentTypeXmlPayloadAction|postBodyLimitSignature|apiSpec|grpc)::AppFW-Dekompression (XML, Multipart, Content-Type-Inferenz, Body-Signatur, API-Spec, gRPC), Heap Overflow (CWE-122), lokal, CVSS 4.0 6.9; Annahme: Bulletin-Regex verlangt alle Optionen in einer Zeile, hier eine Option je Profil
+CTX697305::CVE-2026-111349::14.1-FIPS::73.58::conf:^add appfw profile .*-(xmlSQLInjectionAction|xmlXSSAction|xmlDoSAction|xmlFormat|multipleHeaderAction|inferContentTypeXmlPayloadAction|postBodyLimitSignature|apiSpec|grpc)::AppFW-Dekompression (XML, Multipart, Content-Type-Inferenz, Body-Signatur, API-Spec, gRPC), Heap Overflow (CWE-122), lokal, CVSS 4.0 6.9; Annahme: Bulletin-Regex verlangt alle Optionen in einer Zeile, hier eine Option je Profil
+CTX697305::CVE-2026-111349::13.1-FIPS::37.293::conf:^add appfw profile .*-(xmlSQLInjectionAction|xmlXSSAction|xmlDoSAction|xmlFormat|multipleHeaderAction|inferContentTypeXmlPayloadAction|postBodyLimitSignature|apiSpec|grpc)::AppFW-Dekompression (XML, Multipart, Content-Type-Inferenz, Body-Signatur, API-Spec, gRPC), Heap Overflow (CWE-122), lokal, CVSS 4.0 6.9; Annahme: Bulletin-Regex verlangt alle Optionen in einer Zeile, hier eine Option je Profil
+CTX697305::CVE-2026-120860::14.1::73.57::conf:^add lb vserver [^ ]+ (DIAMETER|SIP_TCP|MQTT|RADIUS) ::LB vom Typ DIAMETER, SIP_TCP, MQTT oder RADIUS, Speicherkorruption (CWE-119), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-120860::13.1::64.39::conf:^add lb vserver [^ ]+ (DIAMETER|SIP_TCP|MQTT|RADIUS) ::LB vom Typ DIAMETER, SIP_TCP, MQTT oder RADIUS, Speicherkorruption (CWE-119), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-120860::14.1-FIPS::73.58::conf:^add lb vserver [^ ]+ (DIAMETER|SIP_TCP|MQTT|RADIUS) ::LB vom Typ DIAMETER, SIP_TCP, MQTT oder RADIUS, Speicherkorruption (CWE-119), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-120860::13.1-FIPS::37.293::conf:^add lb vserver [^ ]+ (DIAMETER|SIP_TCP|MQTT|RADIUS) ::LB vom Typ DIAMETER, SIP_TCP, MQTT oder RADIUS, Speicherkorruption (CWE-119), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-120861::14.1::73.57::conf:^add gslb site .*-metricExchange ENABLED|^set gslb parameter .*-automaticConfigSync ENABLED|^add gslb vserver .*-lbmethod STATICPROXIMITY|MATCHES_LOCATION\(::GSLB MEP, Static Proximity, Geo-Responder oder Auto-Sync, Speicherkorruption (CWE-119), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-120861::13.1::64.39::conf:^add gslb site .*-metricExchange ENABLED|^set gslb parameter .*-automaticConfigSync ENABLED|^add gslb vserver .*-lbmethod STATICPROXIMITY|MATCHES_LOCATION\(::GSLB MEP, Static Proximity, Geo-Responder oder Auto-Sync, Speicherkorruption (CWE-119), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-120861::14.1-FIPS::73.58::conf:^add gslb site .*-metricExchange ENABLED|^set gslb parameter .*-automaticConfigSync ENABLED|^add gslb vserver .*-lbmethod STATICPROXIMITY|MATCHES_LOCATION\(::GSLB MEP, Static Proximity, Geo-Responder oder Auto-Sync, Speicherkorruption (CWE-119), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-120861::13.1-FIPS::37.293::conf:^add gslb site .*-metricExchange ENABLED|^set gslb parameter .*-automaticConfigSync ENABLED|^add gslb vserver .*-lbmethod STATICPROXIMITY|MATCHES_LOCATION\(::GSLB MEP, Static Proximity, Geo-Responder oder Auto-Sync, Speicherkorruption (CWE-119), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-120862::14.1::73.57::conf:^add lsn group .*-sipalg ENABLED|^(add|set) dns profile .*-dnsanswerSecLogging ENABLED::SIP ALG oder DNS-Antwortlogging, Speicherkorruption (CWE-119), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-120862::13.1::64.39::conf:^add lsn group .*-sipalg ENABLED|^(add|set) dns profile .*-dnsanswerSecLogging ENABLED::SIP ALG oder DNS-Antwortlogging, Speicherkorruption (CWE-119), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-120862::14.1-FIPS::73.58::conf:^add lsn group .*-sipalg ENABLED|^(add|set) dns profile .*-dnsanswerSecLogging ENABLED::SIP ALG oder DNS-Antwortlogging, Speicherkorruption (CWE-119), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-120862::13.1-FIPS::37.293::conf:^add lsn group .*-sipalg ENABLED|^(add|set) dns profile .*-dnsanswerSecLogging ENABLED::SIP ALG oder DNS-Antwortlogging, Speicherkorruption (CWE-119), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-120863::14.1::73.57::all::Management Plane, Speicherkorruption (CWE-119), DoS, CVSS 4.0 8.7; nur relevant, wenn NSIP/NSIP6 von nicht vertrauenswuerdigen Hosts erreichbar ist (Netzfrage, nicht aus ns.conf pruefbar)
+CTX697305::CVE-2026-120863::13.1::64.39::all::Management Plane, Speicherkorruption (CWE-119), DoS, CVSS 4.0 8.7; nur relevant, wenn NSIP/NSIP6 von nicht vertrauenswuerdigen Hosts erreichbar ist (Netzfrage, nicht aus ns.conf pruefbar)
+CTX697305::CVE-2026-120863::14.1-FIPS::73.58::all::Management Plane, Speicherkorruption (CWE-119), DoS, CVSS 4.0 8.7; nur relevant, wenn NSIP/NSIP6 von nicht vertrauenswuerdigen Hosts erreichbar ist (Netzfrage, nicht aus ns.conf pruefbar)
+CTX697305::CVE-2026-120863::13.1-FIPS::37.293::all::Management Plane, Speicherkorruption (CWE-119), DoS, CVSS 4.0 8.7; nur relevant, wenn NSIP/NSIP6 von nicht vertrauenswuerdigen Hosts erreichbar ist (Netzfrage, nicht aus ns.conf pruefbar)
+CTX697305::CVE-2026-120864::14.1::73.57::conf:^add (vpn|authentication) vserver |^add cr vserver [^ ]+ HDX ::ICA Proxy (VPN-, AAA- oder CR-vServer HDX), Speicherkorruption (CWE-119), CVSS 4.0 9.3
+CTX697305::CVE-2026-120864::13.1::64.39::conf:^add (vpn|authentication) vserver |^add cr vserver [^ ]+ HDX ::ICA Proxy (VPN-, AAA- oder CR-vServer HDX), Speicherkorruption (CWE-119), CVSS 4.0 9.3
+CTX697305::CVE-2026-120864::14.1-FIPS::73.58::conf:^add (vpn|authentication) vserver |^add cr vserver [^ ]+ HDX ::ICA Proxy (VPN-, AAA- oder CR-vServer HDX), Speicherkorruption (CWE-119), CVSS 4.0 9.3
+CTX697305::CVE-2026-120864::13.1-FIPS::37.293::conf:^add (vpn|authentication) vserver |^add cr vserver [^ ]+ HDX ::ICA Proxy (VPN-, AAA- oder CR-vServer HDX), Speicherkorruption (CWE-119), CVSS 4.0 9.3
+CTX697305::CVE-2026-120865::14.1::73.57::conf:^add (lb|cs) vserver [^ ]+ HTTP_QUIC ::HTTP/3 QUIC, Speicherkorruption (CWE-119), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-120865::13.1::64.39::conf:^add (lb|cs) vserver [^ ]+ HTTP_QUIC ::HTTP/3 QUIC, Speicherkorruption (CWE-119), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-120865::14.1-FIPS::73.58::conf:^add (lb|cs) vserver [^ ]+ HTTP_QUIC ::HTTP/3 QUIC, Speicherkorruption (CWE-119), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-120865::13.1-FIPS::37.293::conf:^add (lb|cs) vserver [^ ]+ HTTP_QUIC ::HTTP/3 QUIC, Speicherkorruption (CWE-119), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-120866::14.1::73.57::conf:^(enable|set) ns feature .*\bBGP\b|^router bgp ::BGP mit Nachbarn ohne TCP-MD5, Out-of-bounds Write (CWE-787), CVSS 4.0 7.7; Annahme: BGP-Feature oder router bgp in ns.conf, MD5 je Nachbar nur zur Laufzeit pruefbar
+CTX697305::CVE-2026-120866::13.1::64.39::conf:^(enable|set) ns feature .*\bBGP\b|^router bgp ::BGP mit Nachbarn ohne TCP-MD5, Out-of-bounds Write (CWE-787), CVSS 4.0 7.7; Annahme: BGP-Feature oder router bgp in ns.conf, MD5 je Nachbar nur zur Laufzeit pruefbar
+CTX697305::CVE-2026-120866::14.1-FIPS::73.58::conf:^(enable|set) ns feature .*\bBGP\b|^router bgp ::BGP mit Nachbarn ohne TCP-MD5, Out-of-bounds Write (CWE-787), CVSS 4.0 7.7; Annahme: BGP-Feature oder router bgp in ns.conf, MD5 je Nachbar nur zur Laufzeit pruefbar
+CTX697305::CVE-2026-120866::13.1-FIPS::37.293::conf:^(enable|set) ns feature .*\bBGP\b|^router bgp ::BGP mit Nachbarn ohne TCP-MD5, Out-of-bounds Write (CWE-787), CVSS 4.0 7.7; Annahme: BGP-Feature oder router bgp in ns.conf, MD5 je Nachbar nur zur Laufzeit pruefbar
+CTX697305::CVE-2026-120867::14.1::73.57::conf:^set ssl profile .*-encryptedClientHello ENABLED|^add hsmKey .*-hsmType SAFENET|^add ssl certKey .*-hsmKey ::TLS 1.3 mit ECH-Profil oder SafeNet-HSM-Key, Speicherkorruption (CWE-119), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-120867::13.1::64.39::conf:^set ssl profile .*-encryptedClientHello ENABLED|^add hsmKey .*-hsmType SAFENET|^add ssl certKey .*-hsmKey ::TLS 1.3 mit ECH-Profil oder SafeNet-HSM-Key, Speicherkorruption (CWE-119), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-120867::14.1-FIPS::73.58::conf:^set ssl profile .*-encryptedClientHello ENABLED|^add hsmKey .*-hsmType SAFENET|^add ssl certKey .*-hsmKey ::TLS 1.3 mit ECH-Profil oder SafeNet-HSM-Key, Speicherkorruption (CWE-119), DoS, CVSS 4.0 8.7
+CTX697305::CVE-2026-120867::13.1-FIPS::37.293::conf:^set ssl profile .*-encryptedClientHello ENABLED|^add hsmKey .*-hsmType SAFENET|^add ssl certKey .*-hsmKey ::TLS 1.3 mit ECH-Profil oder SafeNet-HSM-Key, Speicherkorruption (CWE-119), DoS, CVSS 4.0 8.7
 '
 
 # --- Gefixte Builds je Release-Train (Fallback fuer Script-V2 und wenn CVE_TABLE leer ist): "<Slot A> <Slot B>"
 # A = CTX697096 (CVE-2026-88771..88778), B = CTX697174 (CVE-2026-88779, nur bei SAML relevant)
 # +2026-09-27 CTX697096: Slot A 14.1-73.37, 13.1-64.23, 13.1-FIPS 37.279
 # +2026-10-03 CTX697174: Slot B 14.1-73.41, 13.1-64.28, 13.1-FIPS 37.282
+# +2026-11-12 CTX697305: Slot C 14.1-73.57, 13.1-64.39, 13.1-FIPS 37.293, 14.1-FIPS 73.58 (alle 28 CVEs)
 # +2026-10-09 CTX697191: Slot B (SAML) 14.1-73.46, 13.1-64.29, 13.1-FIPS 37.283, 14.1-FIPS 73.46 (Fallback kennt keine Rollen)
-FIX_14_1="73.37 73.46"
-FIX_13_1="64.23 64.29"
-FIX_13_1_FIPS="37.279 37.283"      # 13.1-FIPS / NDcPP Train (Build 37.x)
-FIX_14_1_FIPS="73.37 73.46"
+FIX_14_1="73.37 73.46 73.57"
+FIX_13_1="64.23 64.29 64.39"
+FIX_13_1_FIPS="37.279 37.283 37.293"      # 13.1-FIPS / NDcPP Train (Build 37.x)
+FIX_14_1_FIPS="73.37 73.46 73.58"
+# Veroeffentlichter Build je Train, wenn er vom Fix-Stand des Bulletins abweicht (Release-Notes 14.1 Build 73.58, 12.11.2026:
+# "Build 14.1-73.57 and later builds address ... CTX697305. This build replaces 14.1-73.49"). Der Report nennt ihn als Ziel-Build.
+# Build-Historie 14.1 laut Release-Notes: 73.32 CTX696939, 73.37 CTX697096, 73.41 CTX697174, 73.46 CTX697191, 73.49 CTX697263, 73.57 CTX697305.
+RELEASED_14_1="73.58"
 # Releases ohne Fix
 # +2026-09-27 CTX697096: 12.1 und 13.0 End-of-Life, kein Fix
 EOL_RELEASES="12.1 13.0"
@@ -279,7 +399,9 @@ MGMT_ACL_RE='^add ns acl [^ ]+ DENY .*-destIP (= )?NSIP_PLACEHOLDER .*-destPort 
 # +2026-10-28e 14.1-73.49: derselbe Wert, bestaetigt von zwei unabhaengigen Appliances (Lab nach Upgrade 28.10. und ein Betreiber-Gateway 28.10.).
 # +2026-10-14b Lab 14.1-73.46, Erstinstallation 2026-10-14, kein SAML, keine Spuren. FIPS-Builds: Wert nicht bekannt (dann nur Info).
 STOCK_FILE_HASHES='netscaler/ns_monuploadd_err.pl::02b24a9923a6cee1fbee48137b7f81b7e0f5169246728b7368fc3a066c43a708::14.1-73.46
-netscaler/ns_monuploadd_err.pl::02b24a9923a6cee1fbee48137b7f81b7e0f5169246728b7368fc3a066c43a708::14.1-73.49'
+netscaler/ns_monuploadd_err.pl::02b24a9923a6cee1fbee48137b7f81b7e0f5169246728b7368fc3a066c43a708::14.1-73.49
+netscaler/ns_monuploadd_err.pl::02b24a9923a6cee1fbee48137b7f81b7e0f5169246728b7368fc3a066c43a708::14.1-73.58'
+# +2026-11-12b: 14.1-73.58 Lab-gemessen (ns 12.11., gleicher Hash wie 73.46 und 73.49)
 STOCK_HASH_FILES='netscaler/ns_monuploadd_err.pl'
 # Bekannte Payload- und Webshell-Hashes (SHA-256) fuer die Pruefung neuer Dateien in Web- und Temp-Pfaden (ab Script-V16).
 # Werte und Herkunft je Hash im IOC-Abschnitt (Unit 42 30.09., CISA 261399 r1 07.10.).

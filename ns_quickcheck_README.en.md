@@ -758,3 +758,5 @@ A field finding never belongs in an issue (the address is your finding, the sour
 | v22 | 2026-10-20 | Verdict terms `UPDATE`, `INVESTIGATE` |
 | v21 | 2026-10-15 | Script V15, release structure |
 | v5 to v20 | 2026-10-08 to 10-14 | Development versions, see CHANGELOG.md |
+
+**CTX697305 (2026-11-12):** 28 CVEs, fix builds 14.1-73.57, 13.1-64.39, 14.1-FIPS 73.58, 13.1-FIPS/NDcPP 37.293. CVE-2026-120868 (packet processing, CVSS 9.3) has no configuration condition: every appliance below the fix build is red. The other conditions follow the bulletin's check strings (assumptions in the row text of the rules file). No workaround, no known indicators; nsppe/nsaaad crashes on an unfixed build are the hint. CVE-2026-111348: old `httperror.log` rotations may hold logon material, save and delete them after the upgrade.

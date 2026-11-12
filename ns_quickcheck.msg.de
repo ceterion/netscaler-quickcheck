@@ -64,6 +64,7 @@ BUILD_CVE_FIX_INVALID_FRAG	%1 %2: Fix-Build '%3' ungueltig
 BUILD_CVE_COND_FRAG	 (Bedingung: %1 konfiguriert)
 BUILD_VULN_NOFIX_RED	Build %1 ist VERWUNDBAR gegen %2 (%3), kein Fix-Build veroeffentlicht: %4
 BUILD_VULN_RED	Build %1 ist VERWUNDBAR gegen %2 (%3), Fix ab %4: %5
+BUILD_TARGET_RELEASED	Ziel-Build fuer diesen Train: %1-%2 (veroeffentlichter Build laut Release-Notes; Fix-Stand des Bulletins ab %1-%3)
 BUILD_TARGET	Ziel-Build fuer diesen Train: %1-%2
 BUILD_ALL_FIXED_OK	Build %1 enthaelt alle %2 Fix(es) fuer %3%4%5
 BUILD_FIX_NA_FRAG	, %1 CVE(s) ohne konfigurierte Bedingung

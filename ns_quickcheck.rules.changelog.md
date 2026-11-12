@@ -4,6 +4,34 @@ Ein Eintrag je Änderung ab dem ersten veröffentlichten Regelstand (2026-10-19)
 
 ---
 
+## 2026-11-12b (Stock-Hash 73.58, veroeffentlichter Build)
+
+| Variable | Inhalt | Quelle |
+|---|---|---|
+| `STOCK_FILE_HASHES` | `ns_monuploadd_err.pl` fuer 14.1-73.58, Hash wie 73.46/73.49 | Lab ns, Report 12.11. 22:04 |
+| `RELEASED_14_1` | `73.58` | Release-Notes 14.1 Build 73.58 (12.11.2026): "Build 14.1-73.57 and later builds address ... CTX697305. This build replaces 14.1-73.49" |
+
+**Vorher:** 2026-11-12 | **Nachher:** SHA-256 e830d4bf97e2dd965c76bbab0d694bd8cd54f9b1460cc2f5dafbb01af30a0bf6
+**Test:** Lab ns auf 73.58 (Hash OK); Fixture `clean` zeigt den Ziel-Build nicht (gefixt), Fixture `compromised` (73.41) die Ziel-Build-Zeile mit 73.58 und Fix-Stand 73.57
+
+## 2026-11-12 (CTX697305)
+
+Quelle: Bulletin-Text CTX697305, Betreiber-Kopie vom 12.11. (Seite laedt nur per JavaScript), Klasse (a); Fix-Builds durch eine unabhaengige Zusammenfassung vom 12.11. bestaetigt. Bulletin: "Citrix NetScaler ADC and Citrix NetScaler Gateway 14.1 BEFORE 14.1-73.57", "13.1 BEFORE 13.1-64.39", "FIPS BEFORE 14.1-73.58 FIPS", "FIPS and NDcPP BEFORE 13.1-37.293".
+
+- 28 CVEs als 112 Zeilen in CVE_TABLE; FIX_* Slot C.
+- CVE-2026-120868 "all": Packet Processing, keine Vorbedingung im Bulletin.
+- Konfigbedingungen aus den Pruefmustern des Bulletins; Annahmen (107408, 111346, 111349, 120866) im Zeilentext.
+- Keine Angriffsmuster: Bulletin ohne Indikatoren, keine Ausnutzung bekannt (Stand 12.11.). Research-Lauf nach Veroeffentlichung von Analysen (watchTowr) vorgesehen.
+- CVE-2026-111348: forensischer Hinweis (httperror.log vor dem Upgrade).
+
+| Variable | Inhalt | Quelle |
+|---|---|---|
+| `CVE_TABLE` | 112 Zeilen CTX697305, Bedingungen aus den Pruefmustern des Bulletins | Bulletin-Text (Betreiber-Kopie 12.11.) |
+| `FIX_14_1`, `FIX_13_1`, `FIX_14_1_FIPS`, `FIX_13_1_FIPS` | Slot C: 73.57, 64.39, 73.58, 37.293 | Bulletin "Affected Versions" |
+
+**Vorher:** 2026-11-05d | **Nachher:** SHA-256 d07aa76ba6201604a3ea522118e93c7822bd1905d2145350be6fa7b0362035a3
+**Test:** alle Fixtures auf 14.1-73.57 (kein Befund aus CTX697305), Fixture `compromised` und `php2shell` auf 73.46 (Rot fuer 120868 und die Gateway-CVEs)
+
 ## 2026-11-05d - RULES_VERSION 2026-11-05d
 
 **Anlass:** Betreiber-Gateway 04.11.2026: sechs CSP-Reports der Logon-Seite mit dem Burp-Scanner-Payload fuer OS-Command-Injection im Feld `blocked-uri`; der Quickcheck zeigte sie als Injection-Zeilen mit dem eigenen Gateway-FQDN als "Download-Host".
