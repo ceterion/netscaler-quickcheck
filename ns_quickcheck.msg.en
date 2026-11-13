@@ -208,6 +208,7 @@ TRACE_CRASH_CORES_DET	Core evidence in the window (files or directories under /v
 TRACE_CRASH_WHAT_DET	What happened: a daemon crashed and Pitboss restarted it. Without SAML and on a fixed build, nsaaad is usually an operational issue. httpd in the CTX697263 window and nsppe with DTLS errors are attack patterns.
 TRACE_CRASH_TODO_DET	To do: back up /var/core. If it repeats or the process matches an open CVE: Citrix Support, incident process.
 TRACE_CRASH_NONE_OK	No crashes in the window (Pitboss, kernel, Apache error log, /var/core)
+TRACE_CORE_OLD_INFO	Core director(ies) with older content outside the window: %1(directory time from boot, files older); check the content, clean up after saving
 TRACE_CORE_BOOT	Core directory %1 empty, created %2 (%3 min after boot): boot aftermath of the upgrade or reboot, not a crash. Check the content: ls -la %4 (CORE_BOOT_LEVEL=yellow turns it into an event)
 TRACE_KERNEL_PANIC_RED	%1 kernel panic/trap line(s) in the window - kernel crash, clarify the cause with Citrix Support:
 TRACE_KERNEL_MEM_YEL	%1 line(s) of kernel memory pressure (swap exhausted, processes killed) - with httpd or nsaaad a companion of out-of-memory attacks (PHP2Shell), otherwise an operational issue:
@@ -280,6 +281,7 @@ TRACE_SSH_USER_FROM_FRAG	%1 from %2
 TRACE_SSH_BACKDOOR_RED	Logon of a known backdoor account on the appliance: %1
 TRACE_SSH_EXTERNAL_YEL	SSH logons from addresses outside RFC 1918 and MGMT_NET_RE:
 TRACE_SSH_EXTERNAL_TODO_DET	To do:         1. Are these your admin workstations or jump servers? Then set MGMT_NET_RE. 2. Otherwise change the account password, check sessions, block and record the address.
+TRACE_SSH_FAIL_LOOPBACK_INFO	SSH failures from loopback addresses: %1- internal appliance processes (typical at boot after an upgrade), not an attacker
 TRACE_SSH_BRUTEFORCE_YEL	SSH failed attempts in series (brute force) from:
 TRACE_SSH_BRUTEFORCE_TODO_DET	To do:         allow SSH on the NSIP only from admin networks (ACL or firewall). Put the addresses on the block list.
 TRACE_SSH_INTERNAL_ONLY	Logons on the appliance in the window: %1internal addresses only

@@ -1,16 +1,16 @@
-ns_quickcheck V  host=gw-01  modus=offline  fenster=1000000h  regeln=2026-11-12b  cli=none  TS
+ns_quickcheck V  host=gw-01  modus=offline  fenster=1000000h  regeln=2026-11-13  cli=none  TS
 Quelle: REPO/docs/testdata/fixtures/custom
 Whitelist: nicht vorhanden (REPO/ns_quickcheck.whitelist); alle Befunde ungefiltert
 
 == 1 Build ==
   [ROT]   Build 14.1-73.41 ist VERWUNDBAR gegen CVE-2026-109618 (CTX697263), Fix ab 14.1-73.49: PHP2Shell: Speicherkorruption beim Out-of-Memory-Handling, RCE im Management-Portal, CVSS 4.0 9.2
   [ROT]   Build 14.1-73.41 ist VERWUNDBAR gegen CVE-2026-109619 (CTX697263), Fix ab 14.1-73.49: PHP2Shell: wiederverwendeter Request-Zustand nach Freigabe, RCE im Management-Portal, CVSS 4.0 9.2
-  [ROT]   Build 14.1-73.41 ist VERWUNDBAR gegen CVE-2026-120868 (CTX697305), Fix ab 14.1-73.57: Packet Processing, Speicherkorruption (CWE-119), RCE oder DoS, CVSS 4.0 9.3; jede Appliance unter dem Fix-Build, keine Konfigbedingung
+  [ROT]   Build 14.1-73.41 ist VERWUNDBAR gegen CVE-2026-120868 (CTX697305), Fix ab 14.1-73.57: Packet Processing, Speicherueberlauf (CWE-119): unvorhersehbares oder fehlerhaftes Verhalten oder DoS laut Hersteller, CVSS 4.0 9.3 (VC:H/VI:H); jede Appliance unter dem Fix-Build, keine Konfigbedingung
   [ROT]   Build 14.1-73.41 ist VERWUNDBAR gegen CVE-2026-107412 (CTX697305), Fix ab 14.1-73.57: Gateway (SSL VPN, ICA Proxy, CVPN, RDP Proxy) oder AAA-vServer, Speicherkorruption (CWE-119), CVSS 4.0 9.5 (Bedingung: ^add (vpn|authentication) vserver  konfiguriert)
   [ROT]   Build 14.1-73.41 ist VERWUNDBAR gegen CVE-2026-111342 (CTX697305), Fix ab 14.1-73.57: LDAP-Authentifizierung an Gateway oder AAA-vServer, Buffer Overflow (CWE-120), DoS, CVSS 4.0 8.7 (Bedingung: ^add (vpn|authentication) vserver  konfiguriert)
   [ROT]   Build 14.1-73.41 ist VERWUNDBAR gegen CVE-2026-111343 (CTX697305), Fix ab 14.1-73.57: Authentifizierungs-Request an Gateway oder AAA-vServer, Buffer Overflow (CWE-120), lokal, CVSS 4.0 6.9 (Bedingung: ^add (vpn|authentication) vserver  konfiguriert)
   [ROT]   Build 14.1-73.41 ist VERWUNDBAR gegen CVE-2026-111345 (CTX697305), Fix ab 14.1-73.57: Request Handling, Reboot-Schleife (CWE-119), DoS, lokal, CVSS 4.0 6.9; jede auf dem Datenpfad erreichbare Appliance
-  [ROT]   Build 14.1-73.41 ist VERWUNDBAR gegen CVE-2026-111348 (CTX697305), Fix ab 14.1-73.57: Logging (CWE-532): /var/log/httperror.log kann nach einem Logout Anmeldematerial enthalten, lokaler Lesezugriff, CVSS 4.0 6.9; nach dem Upgrade alte httperror.log-Rotationen sichern und loeschen, Sessions beenden
+  [ROT]   Build 14.1-73.41 ist VERWUNDBAR gegen CVE-2026-111348 (CTX697305), Fix ab 14.1-73.57: Logging (CWE-532): /var/log/httperror.log kann nach einem Logout Anmeldematerial enthalten, lokaler Lesezugriff, CVSS 4.0 6.9; Rotationen und Support-Bundles aus der Zeit vor dem Upgrade enthalten es moeglicherweise weiter: geschuetzt sichern, Aufbewahrung mit dem Incident-Prozess abstimmen, Bundles als sensibel behandeln (Einschaetzung, keine Herstelleranweisung)
   [ROT]   Build 14.1-73.41 ist VERWUNDBAR gegen CVE-2026-120863 (CTX697305), Fix ab 14.1-73.57: Management Plane, Speicherkorruption (CWE-119), DoS, CVSS 4.0 8.7; nur relevant, wenn NSIP/NSIP6 von nicht vertrauenswuerdigen Hosts erreichbar ist (Netzfrage, nicht aus ns.conf pruefbar)
   [ROT]   Build 14.1-73.41 ist VERWUNDBAR gegen CVE-2026-120864 (CTX697305), Fix ab 14.1-73.57: ICA Proxy (VPN-, AAA- oder CR-vServer HDX), Speicherkorruption (CWE-119), CVSS 4.0 9.3 (Bedingung: ^add (vpn|authentication) vserver |^add cr vserver [^ ]+ HDX  konfiguriert)
   [INFO]  Ziel-Build fuer diesen Train: 14.1-73.58 (veroeffentlichter Build laut Release-Notes; Fix-Stand des Bulletins ab 14.1-73.57)
@@ -43,10 +43,10 @@ Whitelist: nicht vorhanden (REPO/ns_quickcheck.whitelist); alle Befunde ungefilt
 
 == 6 Verdict ==
 ACTION: UPDATE
-Build 14.1-73.41 ist verwundbar gegen CVE-2026-107412, CVE-2026-109618, CVE-2026-109619, CVE-2026-111342, CVE-2026-111343, CVE-2026-111345, CVE-2026-111348, CVE-2026-120863, CVE-2026-120864, CVE-2026-120868 (CTX697263, CTX697305, aktiv ausgenutzt). Ziel: 14.1-73.57.
+Build 14.1-73.41 ist verwundbar gegen CVE-2026-107412, CVE-2026-109618, CVE-2026-109619, CVE-2026-111342, CVE-2026-111343, CVE-2026-111345, CVE-2026-111348, CVE-2026-120863, CVE-2026-120864, CVE-2026-120868 (CTX697263, CTX697305, aktiv ausgenutzt). Ziel: 14.1-73.58.
 Keine Spuren im Fenster: trotzdem vor dem Upgrade Logs extern sichern (Internet-exponierte Appliance = Assume Breach).
 HA: Secondary zuerst, Failover, dann Primary. Nach dem Upgrade save ns config und diesen Check wiederholen.
 
 
-Erstellt mit netscaler-quickcheck V (Regelstand 2026-11-12b), Apache 2.0, ceterion AG: ceterion.com/netscaler-quickcheck
-RESULT host=gw-01 build=14.1-73.41 mode=offline cli=none window=1000000h saml=0 vuln96=0 vuln_open=10 vuln63=1 vuln79=0 isn_open=0 traces=0 mitigation=0 unsaved=0 save_missing=0 compromise=0 red=10 yellow=1 orange=0 blocked_seen=0 trusted_seen=0 shell_sessions=0 shell_suspect=0 crashes=0 new=0 gone=0 lang=de coverage=full action=UPDATE rules=2026-11-12b script_sha256=X rules_sha256=e830d4bf97e2dd965c76bbab0d694bd8cd54f9b1460cc2f5dafbb01af30a0bf6 msg_sha256=X custom=none custom_sha256=none cve_custom=0 cve_conflict=0 runtime=Ns
+Erstellt mit netscaler-quickcheck V (Regelstand 2026-11-13), Apache 2.0, ceterion AG: ceterion.com/netscaler-quickcheck
+RESULT host=gw-01 build=14.1-73.41 mode=offline cli=none window=1000000h saml=0 vuln96=0 vuln_open=10 vuln63=1 vuln79=0 isn_open=0 traces=0 mitigation=0 unsaved=0 save_missing=0 compromise=0 red=10 yellow=1 orange=0 blocked_seen=0 trusted_seen=0 shell_sessions=0 shell_suspect=0 crashes=0 new=0 gone=0 lang=de coverage=full action=UPDATE rules=2026-11-13 script_sha256=X rules_sha256=195e1a6f0deefb479af44c7b7fd712e2175f182d27c23bd3668a37e535ba83ba msg_sha256=X custom=none custom_sha256=none cve_custom=0 cve_conflict=0 runtime=Ns

@@ -16,7 +16,7 @@
 # NetScaler ADC / Gateway - Sicherheits-Triage auf der Appliance: ein Lauf, ein Verdict. Entstanden fuer CTX697096,
 # CTX697174 und CTX697191, gebaut fuer die Bulletins danach.
 #
-# Version : 18.10 (2026-11-13)
+# Version : 18.12 (2026-11-13)
 # Autor   : ceterion AG, Jens Miltenberger
 # Plattform: NetScaler 13.1 / 14.1 (FreeBSD), /bin/sh. Offline auch Linux/macOS/WSL.
 # Dateien : ns_quickcheck.conf (optional), ns_quickcheck.rules, ns_quickcheck.whitelist (optional)
@@ -61,6 +61,14 @@
 # Exit-Codes: 0 OK, 1 INVESTIGATE, 2 UPDATE oder FORENSICS_FIRST, 3 Fehler
 #
 # Changelog
+#   18.12 2026-11-13 Lab-Lauf nach Upgrade: Loopback (127.x, ::1) nicht mehr als SSH-Brute-Force-Quelle (interne Prozesse beim Boot),
+#                    sondern INFO; leere "Log:"-Zeile im Absturzblock entfaellt; Verdict-Ziel nennt den veroeffentlichten Build
+#                    (RELEASED_*); nummerierte Core-Verzeichnisse werden nach der neuesten Datei datiert, nicht nach der
+#                    Verzeichniszeit (der Boot fasst das Verzeichnis an; alte Cores wurden als neue Abstuerze gemeldet).
+#   18.11 2026-11-13 Review 13.11. (NSR-23): je offener CVE nur ein JSON-Objekt (Code BUILD_VULN_<CVE>), die generische Zeile
+#                    bleibt im Textreport. Core-Verzeichnisse bis 2 min vor der geschaetzten Boot-Zeit gelten als Boot-Nachlauf
+#                    (Uptime-Rundung). Logzeilen-Zaehlung der Absturzpruefung nach dem Fensterfilter. Vergleichsblock gibt
+#                    Katalogtexte ohne Logzeilen-Bereinigung aus. Regelstand 2026-11-13 (NSR-19/20/21/22).
 #   18.10 2026-11-13 Fensterfilter der Absturzpruefung (18.8) wirkte auf FreeBSD nicht: awk-Intervall {4} ist dort kein Regex;
 #                    ausgeschriebene Zeichenklassen, Plattform-Lint 7. Kompakte CVE-Zeilen im JSON tragen den Code BUILD_VULN_<CVE>
 #                    statt BUILD_VULN_JSON_PREFIX (Vergleich zeigt neue und weggefallene CVEs einzeln). RELEASED_<train> aus
@@ -406,7 +414,7 @@
 PATH=/netscaler:/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin; export PATH
 LC_ALL=C; export LC_ALL
 umask 077
-VERSION="18.10"; RULES_MIN="2026-10-23"   # aeltere Regeldateien laufen, aber Pruefungen ohne ihre Variablen entfallen
+VERSION="18.12"; RULES_MIN="2026-10-23"   # aeltere Regeldateien laufen, aber Pruefungen ohne ihre Variablen entfallen
 SELF="$0"; case "$SELF" in /*) ;; *) SELF="$(pwd)/$SELF" ;; esac
 SELFDIR=$(cd "$(dirname "$SELF")" 2>/dev/null && pwd || dirname "$SELF")
 BASE_DIR=/var/nssnapshot
@@ -1037,6 +1045,7 @@ RED_COUNT=0; YEL_COUNT=0; ORG_COUNT=0; BLOCKED_SEEN=0
 COMPROMISE=0; VULN=0; VULN9=0; VULN63=0; VULN96=0; NCRASH=0; EOL=0; ISN_OPEN=0; TRACES=0; MITIG_OK=0; SAML=0; SAVE_MISSING=0; UNSAVED=0
 last_code() { cat "$WORK/msg.last" 2>/dev/null; }
 flag_red() { _fc=$(last_code); red "$1"; RED_COUNT=$((RED_COUNT + 1)); printf '%s\n' "$1" >> "$JRED"; printf 'R\t%s\t%s\n' "$_fc" "$1" >> "$JFIND"; }
+flag_red_text() { red "$1"; RED_COUNT=$((RED_COUNT + 1)); }   # Rot im Report und im Zaehler, JSON-Objekt kommt von anderer Stelle (18.11)
 flag_yel() { _fc=$(last_code); yel "$1"; YEL_COUNT=$((YEL_COUNT + 1)); printf '%s\n' "$1" >> "$JYEL"; printf 'Y\t%s\t%s\n' "$_fc" "$1" >> "$JFIND"; }
 flag_org() { _fc=$(last_code); org "$1"; ORG_COUNT=$((ORG_COUNT + 1)); printf 'O\t%s\t%s\n' "$_fc" "$1" >> "$JFIND"; }
 TRUST_COUNT=0
@@ -1232,11 +1241,13 @@ else
   if [ "$NOPEN" -gt 0 ]; then
     VULN=1
     grep '^OPEN' "$WORK/cve.txt" > "$WORK/open.txt"
-    while read -r _ cve ctx fixb rest; do case "$fixb" in *-pending) flag_red "$(msg BUILD_VULN_NOFIX_RED "$BUILD" "$cve" "$ctx" "$rest")" ;; *) flag_red "$(msg BUILD_VULN_RED "$BUILD" "$cve" "$ctx" "$fixb" "$rest")" ;; esac; done < "$WORK/open.txt"
+    # 18.11: Textreport-Zeile je CVE ohne eigenes JSON-Objekt (das kompakte Objekt BUILD_VULN_<CVE> folgt unten), sonst doppelt
+    while read -r _ cve ctx fixb rest; do case "$fixb" in *-pending) flag_red_text "$(msg BUILD_VULN_NOFIX_RED "$BUILD" "$cve" "$ctx" "$rest")" ;; *) flag_red_text "$(msg BUILD_VULN_RED "$BUILD" "$cve" "$ctx" "$fixb" "$rest")" ;; esac; done < "$WORK/open.txt"
     grep -q '^SAMLOPEN ' "$WORK/cve.txt" && VULN9=1
     grep -q '^OPEN CVE-2026-1096[0-9]* CTX697263' "$WORK/cve.txt" && VULN63=1
     VULN96=0; grep -q '^OPEN CVE-2026-8877[0-9] CTX697096' "$WORK/cve.txt" && VULN96=1
     _trv=$(printf '%s' "$TRAIN" | tr '.-' '__'); eval "_rel=\${RELEASED_$_trv:-}"
+    TARGET_BUILD="${_rel:-$FIXMAX}"
     if [ -n "$_rel" ] && [ "$_rel" != "$FIXMAX" ]; then inf "$(msg BUILD_TARGET_RELEASED "$TRAIN" "$_rel" "$FIXMAX")" 1; else inf "$(msg BUILD_TARGET "$TRAIN" "$FIXMAX")" 1; fi
   else
     _nc=$(echo "$ROWS" | grep -c '\[custom\]')
@@ -1542,22 +1553,32 @@ else
       END { for (i=1;i<=n;i++) { k=ord[i]; printf "%s %s\t%s\t%s\t%s\t%s\n", ed[k], et[k], ep[k], eid[k], (es[k]==""?"-":es[k]), (k in rs ? rs[k] : "-") } }' | sort -r > "$WORK/crash_events.tsv"
     # 18.8: Ereignisse vor dem Fensterbeginn verwerfen (Dateiauswahl nach Aenderungszeit genuegt nicht); ohne lesbaren Zeitstempel bleiben sie
     _ws=$(fmtdate "$WIN_START"); awk -F'\t' -v ws="$_ws" '{ ts=$1; if (ts ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]/ && substr(ts,1,16) < substr(ws,1,16)) next; print }' "$WORK/crash_events.tsv" > "$WORK/crash_events_win.tsv"; mv "$WORK/crash_events_win.tsv" "$WORK/crash_events.tsv"
+    # Logzeilen fuer die Fundstellen-Zeile ebenfalls auf das Fenster begrenzen (18.11); Zeilen ohne lesbares Datum bleiben
+    WS="$_ws" perl -e 'my %M=(Jan=>"01",Feb=>"02",Mar=>"03",Apr=>"04",May=>"05",Jun=>"06",Jul=>"07",Aug=>"08",Sep=>"09",Oct=>"10",Nov=>"11",Dec=>"12"); my @t=localtime; my $cy=$t[5]+1900; my $ws=substr($ENV{WS},0,16);
+      while (<STDIN>) { my $k="";
+        if (/^([A-Z][a-z][a-z]) +(\d+) (\d\d:\d\d)/) { $k=sprintf("%04d-%s-%02d %s",$cy,$M{$1},$2,$3) } elsif (m{(\d\d)/(\d\d)/(\d\d\d\d):(\d\d:\d\d)}) { $k="$3-$1-$2 $4" }
+        if (/^\[([A-Z][a-z][a-z]) ([A-Z][a-z][a-z]) +(\d+) (\d\d:\d\d):\d\d(?:\.\d+)? (\d\d\d\d)\]/) { $k=sprintf("%04d-%s-%02d %s",$5,$M{$2},$3,$4) }
+        next if $k ne "" && $k lt $ws; print }' < "$WORK/crash_lines.txt" > "$WORK/crash_lines_win.txt"; mv "$WORK/crash_lines_win.txt" "$WORK/crash_lines.txt"
     NCR=$(grep -c . "$WORK/crash_events.tsv")
     # Core-Verzeichnisse im Fenster (auch ohne Logzeile, etwa nach Rotation)
     # Core-Belege: Verzeichnisse /var/core/<n> (aelteres Muster) und Dateien /var/core/<proc>-<pid> (Standardmuster %N-%P)
     if [ "$MODE" = online ]; then CORED=$(find /var/core -mindepth 1 -maxdepth 1 \( -type d -o -type f \) -mmin -"$MINS" 2>/dev/null | grep -v '/bounds$' | sort)
-    elif [ -f "$MANIFEST" ]; then CORED=$(awk -F'\t' -v s="$(( $(date +%s) - MINS*60 ))" '$1 ~ /^\/var\/core\/[^\/]+$/ && $1 !~ /\/bounds$/ && $7 >= s { print $1 }' "$MANIFEST" | sort); else CORED=""; fi
+    elif [ -f "$MANIFEST" ]; then CORED=$(awk -F'\t' -v s="$(( NOW - MINS*60 ))" '$1 ~ /^\/var\/core\/[^\/]+$/ && $1 !~ /\/bounds$/ && $7 >= s { print $1 }' "$MANIFEST" | sort); else CORED=""; fi
     NCORED=$(echo "$CORED" | grep -c .)
     # Core-Datei ohne Logzeile ist selbst ein Ereignis (Logrotation, nicht ueberwachter Prozess)
-    : > "$WORK/core_boot.txt"
+    : > "$WORK/core_boot.txt"; : > "$WORK/core_old.txt"
     echo "$CORED" | grep . | while IFS= read -r _cf; do _cb=$(basename "$_cf"); _cb=${_cb%.gz}; _cb=${_cb%.bz2}; _cb=${_cb%.xz}
       _cm=$( [ "$MODE" = online ] && mtime_of "$_cf" || awk -F'\t' -v f="$_cf" '$1==f {print $7}' "$MANIFEST" 2>/dev/null); _cm=${_cm:-0}
+      # 18.12: nummeriertes Verzeichnis mit Inhalt nach der neuesten Datei datieren (der Boot fasst das Verzeichnis selbst an)
+      if [ "$MODE" = online ] && [ -d "$_cf" ]; then _cmf=$(find "$_cf" -type f 2>/dev/null | while read -r _ff; do mtime_of "$_ff"; done | sort -n | tail -1); [ -n "$_cmf" ] && _cm=$_cmf
+      elif [ "$MODE" != online ]; then _cmf=$(awk -F'\t' -v d="$_cf/" 'index($1,d)==1 { print $7 }' "$MANIFEST" 2>/dev/null | sort -n | tail -1); [ -n "$_cmf" ] && _cm=$_cmf; fi
+      if [ "$_cm" -gt 0 ] && [ "$_cm" -lt "$WIN_START" ]; then echo "$_cf" >> "$WORK/core_old.txt"; continue; fi
       _ct="$(fmtdate "$_cm" | sed 's/ [0-9:]*$//') $(fmtdate "$_cm" | awk '{print $2}'):00"
       if echo "$_cb" | grep -qE '^[0-9]+$'; then
         # nummeriertes Verzeichnis: Prozess unbekannt; leer und kurz nach dem Boot = Boot-Nachlauf
         _empty=1; if [ "$MODE" = online ]; then [ -d "$_cf" ] && [ -n "$(ls -A "$_cf" 2>/dev/null)" ] && _empty=0; else awk -F'\t' -v d="$_cf/" 'index($1,d)==1 { f=1 } END { exit f ? 0 : 1 }' "$MANIFEST" 2>/dev/null && _empty=0; fi
         _sb=$(( _cm - ${BOOT:-0} ))
-        if [ "$_empty" -eq 1 ] && [ "$_sb" -ge 0 ] && [ "$_sb" -le 900 ] && [ "${CORE_BOOT_LEVEL:-info}" != yellow ]; then printf '%s\t%s\t%s\n' "$_cf" "$_ct" "$((_sb / 60))" >> "$WORK/core_boot.txt"; continue; fi
+        if [ "$_empty" -eq 1 ] && [ "$_sb" -ge -120 ] && [ "$_sb" -le 900 ] && [ "${CORE_BOOT_LEVEL:-info}" != yellow ]; then printf '%s\t%s\t%s\n' "$_cf" "$_ct" "$(( (_sb < 0 ? 0 : _sb) / 60))" >> "$WORK/core_boot.txt"; continue; fi
         _de=$( [ "$_empty" -eq 1 ] && msg TRACE_CRASH_DIR_EMPTY_FRAG ); printf '%s\t%s\t-\t%s\t-\n' "$_ct" "$(msg TRACE_CRASH_PROC_UNKNOWN)" "$(msg TRACE_CRASH_DIR_EVENT_FRAG "$_cf" "$_de" "$((_sb / 60))")" >> "$WORK/crash_events.tsv"; continue
       fi
       _cp=${_cb%-*}; _cpid=${_cb##*-}; echo "$_cpid" | grep -qE '^[0-9]+$' || { _cp="$_cb"; _cpid="-"; }
@@ -1566,6 +1587,7 @@ else
     sort -r "$WORK/crash_events.tsv" -o "$WORK/crash_events.tsv"; NCR=$(grep -c . "$WORK/crash_events.tsv")
     # Boot-Cores (INFO) sind keine Belege: aus Liste und Zaehler nehmen; der Gelb-Block oeffnet nur mit Ereignissen
     if [ -s "$WORK/core_boot.txt" ]; then cut -f1 "$WORK/core_boot.txt" > "$WORK/core_boot_paths.txt"; CORED=$(echo "$CORED" | grep -vxF -f "$WORK/core_boot_paths.txt"); fi
+    if [ -s "$WORK/core_old.txt" ]; then CORED=$(echo "$CORED" | grep -vxF -f "$WORK/core_old.txt"); fi
     NCORED=$(echo "$CORED" | grep -c .)
     if [ "$NCR" -gt 0 ]; then
       TRACES=1
@@ -1607,11 +1629,12 @@ else
       out "          | $(msg TRACE_CRASH_EVENTS_DET)" 1
       awk -F'\t' -v cores="$(echo "$CORED" | tr '\n' ' ')" -v mrow="$(msg_raw TRACE_CRASH_EVENT_ROW)" -v mcore="$(msg_raw TRACE_CRASH_EVENT_CORE_FRAG)" 'function m(t,a,b,c,d,e,f) { gsub(/%1/,a,t); gsub(/%2/,b,t); gsub(/%3/,c,t); gsub(/%4/,d,t); gsub(/%5/,e,t); gsub(/%6/,f,t); return t } { c=""; n=split(cores, a, " "); for (i=1;i<=n;i++) { b=a[i]; sub(/\.(gz|bz2|xz)$/, "", b); if (b ~ ("/" $2 "-" $3 "$")) c=m(mcore, a[i]) } if ($3=="-") printf "%s  %s  %s\n", $1, $2, $4; else print m(mrow, $1, $2, $3, $4, $5, c) }' "$WORK/crash_events.tsv" | show 10 1
       [ "$NCORED" -gt 0 ] && { out "          | $(msg TRACE_CRASH_CORES_DET)" 1; echo "$CORED" | show 10 1; }
-      [ "$NCR" -gt 0 ] && out "          | $(msg TRACE_LOG_DET "$(log_lines_in "$WORK/crash_lines.txt" $NSLOGS)")" 1
+      _cld=$(log_lines_in "$WORK/crash_lines.txt" $NSLOGS); [ "$NCR" -gt 0 ] && [ -n "$_cld" ] && out "          | $(msg TRACE_LOG_DET "$_cld")" 1
       out "          | $(msg TRACE_CRASH_WHAT_DET)" 1
       out "          | $(msg TRACE_CRASH_TODO_DET)" 1
     else grn "$(msg TRACE_CRASH_NONE_OK)"; fi
     [ -s "$WORK/core_boot.txt" ] && while IFS="$(printf '\t')" read -r _cf _ct _mn; do inf "$(msg TRACE_CORE_BOOT "$_cf" "$_ct" "$_mn" "$_cf")" 1; done < "$WORK/core_boot.txt"
+    [ -s "$WORK/core_old.txt" ] && inf "$(msg TRACE_CORE_OLD_INFO "$(tr '\n' ' ' < "$WORK/core_old.txt")")" 1
     NCRASH=${NCR:-0}
     # Kernel: Panic/Trap und Speicherdruck
     if [ -n "${KERNEL_PANIC_RE:-}" ]; then _kp=$(catns $NSLOGS | grep -aE "$KERNEL_PANIC_RE" | grep -c .); [ "$_kp" -gt 0 ] && { TRACES=1; flag_red "$(msg TRACE_KERNEL_PANIC_RED "$_kp")"; catns $NSLOGS | grep -aE "$KERNEL_PANIC_RE" | tail -3 | show 3 1; }; fi
@@ -1803,13 +1826,15 @@ fi
   elif [ -z "${AUTH_LOGIN_RE:-}" ]; then inf "$(msg TRACE_AUTH_RULES_MISSING "$RULES_VERSION" "$RULES_MIN")" 1
   else
     AL=$(catlogs $AUTHLOGS | grep -aE "$AUTH_LOGIN_RE" | grep -oE 'for [^ ]+ from [0-9.]+|as [^ ]+' | sed 's/^for //; s/^as /console /' | grep -v '#nsinternal#' | sort | uniq -c | sort -rn)
-    AF=$(catlogs $AUTHLOGS | grep -aE "$AUTH_FAIL_RE" | grep -oE 'from [0-9.]+' | awk '{print $2}' | sort | uniq -c | sort -rn | awk '$1 >= 10 { print $2 "\t" $1 }')
+    AF_ALL=$(catlogs $AUTHLOGS | grep -aE "$AUTH_FAIL_RE" | grep -oE 'from [0-9.:]+' | awk '{print $2}' | sort | uniq -c | sort -rn | awk '$1 >= 10 { print $2 "\t" $1 }')
+    AF=$(printf '%s\n' "$AF_ALL" | grep -vE '^(127\.|::1	)' | grep .); AF_LO=$(printf '%s\n' "$AF_ALL" | grep -E '^(127\.|::1	)')
     AL_EXT=$(echo "$AL" | awk '{ print $2, $4 }' | while read -r _u _ip; do [ -n "$_ip" ] || continue; is_internal_ip "$_ip" || echo "$(msg TRACE_SSH_USER_FROM_FRAG "$_u" "$_ip")"; done)
     AL_BD=$(echo "$AL" | awk '{print $2}' | grep -E '^(sec_monitor|gw_health)$' | sort -u)
     if [ -n "$AL_BD" ]; then TRACES=1; COMPROMISE=1; flag_red "$(msg TRACE_SSH_BACKDOOR_RED "$(echo "$AL_BD" | tr '\n' ' ')")"; echo "$AL" | grep -E "$(echo "$AL_BD" | tr '\n' '|' | sed 's/|$//')" | show 5 1; fi
     if [ -n "$AL_EXT" ]; then flag_yel "$(msg TRACE_SSH_EXTERNAL_YEL)"; echo "$AL_EXT" | show 8 1
       echo "$AL_EXT" | awk '{print $NF}' | sort -u | while read -r _ip; do ip_note ssh_login_external "$_ip" 1 "$(msg ADDR_SRC_AUTH_ACCEPTED)"; done
       out "          | $(msg TRACE_SSH_EXTERNAL_TODO_DET)" 1; fi
+    [ -n "${AF_LO:-}" ] && inf "$(msg TRACE_SSH_FAIL_LOOPBACK_INFO "$(echo "$AF_LO" | awk -F'\t' '{ s=s $1 " (" $2 ") " } END { print s }')")" 1
     if [ -n "$AF" ]; then flag_yel "$(msg TRACE_SSH_BRUTEFORCE_YEL)"; echo "$AF" | while IFS="$(printf '\t')" read -r _ip _c; do msg TRACE_SSH_FAIL_FRAG "$_ip" "$_c"; echo; done | show 8 1
       echo "$AF" | while IFS="$(printf '\t')" read -r _ip _c; do ip_note ssh_bruteforce "$_ip" "$_c" "$(msg ADDR_SRC_AUTH_FAILED)"; done
       out "          | $(msg TRACE_SSH_BRUTEFORCE_TODO_DET)" 1; fi
@@ -2333,7 +2358,7 @@ if [ "$NO_OUT" -eq 0 ] && [ -d "$(dirname "$OUTFILE")" ]; then
     if [ "$NEW_N" -gt 0 ] || [ "$GONE_N" -gt 0 ]; then inf "$(msg CMP_PREV_INFO "$_pts" "$NEW_N" "$GONE_N")" 1
       [ "$NEW_N" -gt 0 ] && out "          | $(msg CMP_PREV_NEW_DET "$(awk -F'\t' '{ printf "%s(%s) ", $2, $1 }' "$WORK/new_codes.txt")")" 1
       if [ "$GONE_N" -gt 0 ]; then awk -F'\t' -v a="$WORK/gone_codes.txt" 'FILENAME==a { g[$0]=1; next } (($1 "\t" $2) in g) && !(($1 "\t" $2) in done) { done[$1 "\t" $2]=1; print $2 "\t" $1 "\t" $3 }' "$WORK/gone_codes.txt" "$WORK/prev_codes.tsv" \
-        | awk -F'\t' -v m="$(msg_raw CMP_PREV_GONE_ROW)" 'function f(t,a,b,c) { gsub(/%1/,a,t); gsub(/%2/,b,t); gsub(/%3/,c,t); return t } { print f(m, $1, $2, substr($3,1,110)) }' | LINE_MAX=0 show 10 1
+        | awk -F'\t' -v m="$(msg_raw CMP_PREV_GONE_ROW)" 'function f(t,a,b,c) { gsub(/%1/,a,t); gsub(/%2/,b,t); gsub(/%3/,c,t); return t } NR<=10 { print f(m, $1, $2, $3) }' | while IFS= read -r _gl; do out "          | $_gl" 1; done
         out "          | $(msg CMP_PREV_GONE_DET)" 1; fi
     else inf "$(msg CMP_PREV_SAME_INFO "$_pts")" 1; fi
   fi
@@ -2351,10 +2376,10 @@ elif [ "$VULN" -eq 1 ] || [ "$VULN9" -eq 1 ]; then
     _ocve=$(grep '^OPEN' "$WORK/cve.txt" 2>/dev/null | awk '{print $2}' | sort -u | tr '\n' ',' | sed 's/,$//; s/,/, /g'); _octx=$(grep '^OPEN' "$WORK/cve.txt" 2>/dev/null | awk '{print $3}' | sort -u | tr '\n' ',' | sed 's/,$//; s/,/, /g')
     _oexp=""; grep '^OPEN' "$WORK/cve.txt" 2>/dev/null | grep -qE 'CVE-2026-(88771|88772|109618|109619) ' && _oexp="$(msg VERDICT_EXPLOITED_FRAG)"
     if [ "$EOL" -eq 1 ]; then out "$(msg VERDICT_UPDATE_EOL "$REL")" 1
-    elif [ -n "$_ocve" ]; then out "$(msg VERDICT_UPDATE_VULN "$BUILD" "$_ocve" "$_octx" "$_oexp" "$TRAIN" "${FIXMAX:-?}")" 1
+    elif [ -n "$_ocve" ]; then out "$(msg VERDICT_UPDATE_VULN "$BUILD" "$_ocve" "$_octx" "$_oexp" "$TRAIN" "${TARGET_BUILD:-${FIXMAX:-?}}")" 1
     else out "$(msg VERDICT_UPDATE_INCOMPLETE "$BUILD")" 1; fi
   fi
-  [ "$VULN9" -eq 1 ] && out "$(msg VERDICT_UPDATE_SAML "$(grep '^SAMLOPEN' "$WORK/cve.txt" | awk '{print $2}' | sort -u | tr '\n' ' ')" "$TRAIN" "${FIXMAX:-?}")" 1
+  [ "$VULN9" -eq 1 ] && out "$(msg VERDICT_UPDATE_SAML "$(grep '^SAMLOPEN' "$WORK/cve.txt" | awk '{print $2}' | sort -u | tr '\n' ' ')" "$TRAIN" "${TARGET_BUILD:-${FIXMAX:-?}}")" 1
   [ "$TRACES" -eq 1 ] && out "$(msg VERDICT_UPDATE_TRACES)" 1
   [ "$TRACES" -eq 0 ] && out "$(msg VERDICT_UPDATE_NO_TRACES)" 1
   [ "$ISN_OPEN" -eq 1 ] && out "$(msg VERDICT_UPDATE_ISN)" 1

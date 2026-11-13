@@ -4,6 +4,23 @@ Ein Eintrag je Änderung ab dem ersten veröffentlichten Regelstand (2026-10-19)
 
 ---
 
+## 2026-11-13 (Review 13.11.: NSR-19 bis NSR-22)
+
+Quelle: Recherchebericht 13.11. v1 (Review, kein Patch), Gegenpruefung der CVE-Records bei MITRE und der NetScaler-Console-Advisory-Liste am 13.11.
+
+- **CVE-Identitaeten (NSR-19):** Bulletin und Console-Advisory nennen CVE-2026-111343 bis 111349 fuer NetScaler; bei MITRE sind diese IDs seit 15.10.2026 fuer andere Produkte vergeben (VulnCheck: pig, APITable, trudesk, zentaopms, go-ldap-admin, likeshop, Craftplan). NetScaler-Records mit der Beschreibung aus dem Bulletin existieren u. a. als CVE-2026-111338 und 111339 ("Sensitive authentication material written to a log file", 6.9). Annahme: Nummernfehler im Bulletin. Die Regeldatei behaelt die Bulletin-IDs (das liest der Betreiber); Alias-Zeilen folgen, wenn Citrix korrigiert. 120860 bis 120867: am 13.11. noch kein Record (404).
+- **120868 (NSR-20):** Zeilentext auf die Herstellerformulierung "unvorhersehbares oder fehlerhaftes Verhalten oder DoS"; "RCE" war eine Ableitung aus dem CVSS-Vektor.
+- **111347 und 111349 (NSR-21):** 111347 prueft jetzt auch `add appfw profile` (Bulletin: "und/oder AppFW"); 111349 um `-XMLValidationAction` und `-signatures` ergaenzt. Bindungspruefung fuer HTTP/2-Profile weiter nicht (Annahme markiert, lieber zu viel melden).
+- **111348 (NSR-22):** keine Loeschanweisung mehr; sichern, Aufbewahrung mit dem Incident-Prozess abstimmen, Support-Bundles aus der Zeit als sensibel behandeln, als Einschaetzung gekennzeichnet.
+- `RELEASED_14_1`: Quelle (Release-Notes 14.1 Build 73.58) und Bestaetigungen im Kommentar.
+
+| Variable | Inhalt | Quelle |
+|---|---|---|
+| `CVE_TABLE` | Zeilentexte 120868, 111348; Bedingungen 111347, 111349 | Bulletin CTX697305, MITRE-Records, Review 13.11. |
+
+**Vorher:** 2026-11-12b | **Nachher:** SHA-256 195e1a6f0deefb479af44c7b7fd712e2175f182d27c23bd3668a37e535ba83ba
+**Test:** Referenzen unveraendert bis auf die Zeilentexte; Fixture `compromised` (73.41) zeigt die neuen Texte
+
 ## 2026-11-12b (Stock-Hash 73.58, veroeffentlichter Build)
 
 | Variable | Inhalt | Quelle |

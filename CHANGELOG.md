@@ -13,6 +13,14 @@ English summary. The German version [CHANGELOG.de.md](CHANGELOG.de.md) is leadin
 - `--compare` with hash diff instead of mtime, cron and `httpd.conf` included in the comparison
 - Stock lists and stock hashes for 13.1 and FIPS
 
+## v18.12 (2026-11-13)
+
+Loopback is no SSH brute-force source (INFO); core directories dated by their newest file, old cores as INFO; empty log line dropped; verdict target names the published build. `docs/releases/VALIDATED.md` (generated) instead of build numbers in the READMEs.
+
+## v18.11 (2026-11-13)
+
+One JSON object per open CVE; core directories up to 2 min before the boot estimate count as aftermath; crash log-line count after the window filter; comparison texts without the log-line sanitizer. Rules stand 2026-11-13: CVE identity conflict of CTX697305 documented, texts 120868/111348, conditions 111347/111349.
+
 ## v18.10 (2026-11-13)
 
 Crash window filter effective on FreeBSD (awk without `{n}`), platform lint for it; CVE lines with a per-CVE code in the comparison; `RELEASED_<train>` for the published build; rules stand 2026-11-12b with stock hash 14.1-73.58.

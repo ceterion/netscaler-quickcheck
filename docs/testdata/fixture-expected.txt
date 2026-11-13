@@ -24,3 +24,4 @@ shell-nologin:INVESTIGATE:yellow=1 red=0 shell_sessions=2 shell_suspect=0
 inj-percent:INVESTIGATE:red=1 traces=1
 umlaut-account:INVESTIGATE:yellow=1 red=0
 crash-old:INVESTIGATE:yellow=1 red=0 crashes=4
+core-old:INVESTIGATE:yellow=2 red=0 crashes=4

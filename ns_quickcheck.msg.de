@@ -208,6 +208,7 @@ TRACE_CRASH_CORES_DET	Core-Belege im Fenster (Dateien oder Verzeichnisse unter /
 TRACE_CRASH_WHAT_DET	Was passiert ist: ein Daemon ist abgestuerzt und wurde von Pitboss neu gestartet. Ohne SAML und mit gefixtem Build ist nsaaad meist ein Betriebsproblem; httpd im Fenster von CTX697263 und nsppe mit DTLS-Fehlern sind Angriffsmuster.
 TRACE_CRASH_TODO_DET	Zu tun: /var/core sichern; wiederholt es sich oder passt der Prozess zu einer offenen CVE: Citrix Support, Incident-Prozess.
 TRACE_CRASH_NONE_OK	Keine Abstuerze im Fenster (Pitboss, Kernel, Apache-Fehlerlog, /var/core)
+TRACE_CORE_OLD_INFO	Core-Verzeichnis(se) mit aelterem Inhalt ausserhalb des Fensters: %1(Verzeichniszeit vom Boot, Dateien aelter); Inhalt pruefen, nach Sicherung aufraeumen
 TRACE_CORE_BOOT	Core-Verzeichnis %1 leer, angelegt %2 (%3 min nach Boot): Boot-Nachlauf des Upgrades oder Reboots, kein Absturz; Inhalt pruefen: ls -la %4 (CORE_BOOT_LEVEL=yellow macht daraus ein Ereignis)
 TRACE_KERNEL_PANIC_RED	%1 Kernel-Panic/Trap-Zeile(n) im Fenster - Absturz des Kernels, Ursache mit Citrix Support klaeren:
 TRACE_KERNEL_MEM_YEL	%1 Zeile(n) Speicherdruck im Kernel (Swap erschoepft, Prozesse beendet) - bei httpd oder nsaaad Begleiter von Out-of-Memory-Angriffen (PHP2Shell), sonst Betriebsproblem:
@@ -280,6 +281,7 @@ TRACE_SSH_USER_FROM_FRAG	%1 von %2
 TRACE_SSH_BACKDOOR_RED	Anmeldung eines bekannten Backdoor-Kontos an der Appliance: %1
 TRACE_SSH_EXTERNAL_YEL	SSH-Anmeldungen von Adressen ausserhalb RFC 1918 und MGMT_NET_RE:
 TRACE_SSH_EXTERNAL_TODO_DET	Zu tun:        1. Sind das eure Admin-Arbeitsplaetze oder Sprungserver? Dann MGMT_NET_RE setzen. 2. Sonst Passwort des Kontos aendern, Sitzungen pruefen, Adresse sperren und eintragen.
+TRACE_SSH_FAIL_LOOPBACK_INFO	SSH-Fehlversuche von Loopback-Adressen: %1- interne Prozesse der Appliance (typisch beim Boot nach Upgrade), kein Angreifer
 TRACE_SSH_BRUTEFORCE_YEL	SSH-Fehlversuche in Serie (Brute Force) von:
 TRACE_SSH_BRUTEFORCE_TODO_DET	Zu tun:        SSH auf der NSIP nur aus Admin-Netzen zulassen (ACL oder Firewall); Adressen in die Sperrliste.
 TRACE_SSH_INTERNAL_ONLY	Anmeldungen an der Appliance im Fenster: %1nur interne Adressen

@@ -13,6 +13,14 @@ Deutsch und führend. Englische Fassung: [CHANGELOG.md](CHANGELOG.md), späteste
 - `--compare` mit Hash-Diff statt mtime, Cron und `httpd.conf` im Vergleich
 - Stock-Listen und Stock-Hashes für 13.1 und FIPS
 
+## v18.12 (2026-11-13)
+
+Loopback keine SSH-Brute-Force-Quelle (INFO); Core-Verzeichnisse nach neuester Datei datiert, alte Cores als INFO; leere Log-Zeile entfällt; Verdict-Ziel nennt den veröffentlichten Build. `docs/releases/VALIDATED.md` (erzeugt) statt Build-Nummern in den READMEs.
+
+## v18.11 (2026-11-13)
+
+Ein JSON-Objekt je offener CVE; Core-Verzeichnisse bis 2 min vor der Boot-Schätzung als Nachlauf; Logzeilen-Zählung nach Fensterfilter; Vergleichstexte ohne Logzeilen-Bereinigung. Regelstand 2026-11-13: CVE-Identitätskonflikt CTX697305 dokumentiert, Texte 120868/111348, Bedingungen 111347/111349.
+
 ## v18.10 (2026-11-13)
 
 Fensterfilter der Absturzprüfung auf FreeBSD wirksam (awk ohne `{n}`), Plattform-Lint dafür; CVE-Zeilen mit Code je CVE im Vergleich; `RELEASED_<train>` für den veröffentlichten Build; Regelstand 2026-11-12b mit Stock-Hash 14.1-73.58.
