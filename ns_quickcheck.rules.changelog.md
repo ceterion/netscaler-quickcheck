@@ -4,6 +4,29 @@ Ein Eintrag je Änderung ab dem ersten veröffentlichten Regelstand (2026-10-19)
 
 ---
 
+## 2026-11-29 (Quellkommentar)
+
+Kommentar an `RELEASED_14_1` auf die Release-Notes von Citrix als einzige Quelle gekuerzt. Keine Aenderung an Mustern, Bedingungen oder Builds.
+
+**Vorher:** 2026-11-27 | **Nachher:** SHA-256 e1e7830f4eb1c4f7db0e47a795a66521e7195a6bd48b050d9dd12dcc2c8f78c5
+**Test:** Referenzen unveraendert
+
+## 2026-11-27 (CTX697305: korrigierte CVE-IDs, CVE_ALIAS)
+
+Quelle: Citrix-Changelog im Bulletin CTX697305 vom 12.11. (Tippfehler in sieben IDs), bestaetigt durch Rescana-Advisory 13.11. (111334 = EPA/EPAS, 111338 = Logging) und die NetScaler-CNA-Records. Keine Ausnutzung, kein KEV-Eintrag, keine IoCs (Citrix-Community-Blog); Stand 27.11.
+
+- CVE-2026-111343 bis 111349 in CVE_TABLE durch 111333 bis 111339 ersetzt (Verschiebung um 10, Bedingungen und Texte unveraendert).
+- Neue Variable `CVE_ALIAS` (alt::neu::Datum::Grund) mit den sieben Zeilen; Script hebt alte Codes im Vergleich an und schreibt `aliases` ins JSON; der Collector nutzt dieselbe Tabelle.
+- Keine neuen Angriffsmuster: kein Bulletin seit dem 12.11., Citrix veroeffentlicht zu CTX697305 keine Indikatoren; naechster Monatstermin laut heise um den 10.12.
+
+| Variable | Inhalt | Quelle |
+|---|---|---|
+| `CVE_TABLE` | sieben IDs umbenannt | Bulletin-Changelog 12.11. |
+| `CVE_ALIAS` | sieben Alias-Zeilen | dito |
+
+**Vorher:** 2026-11-13 | **Nachher:** SHA-256 6e649c330c8efab5eafdb1486441baa0a3363b02b08e1d1a6f1e467d6a7b83f4
+**Test:** Referenzen mit den neuen IDs; Sequenz-Fixture zeigt beim Vergleich keine Umbenennung als neu/weg
+
 ## 2026-11-13 (Review 13.11.: NSR-19 bis NSR-22)
 
 Quelle: Recherchebericht 13.11. v1 (Review, kein Patch), Gegenpruefung der CVE-Records bei MITRE und der NetScaler-Console-Advisory-Liste am 13.11.

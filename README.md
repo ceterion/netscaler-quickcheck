@@ -122,8 +122,9 @@ All files carry unversioned names; the version of the script is in its header an
 
 | Repository | Function | Status | Roadmap | Interface to quickcheck |
 |---|---|---|---|---|
-| `netscaler-snapshot` (separate repository, to follow) | daily file-level snapshot per appliance: four archives, manifest with timestamps and SHA-256, state of processes, listeners, cron and running config via a read-only service user, normalised diff of running vs. saved config | V7, lab-validated on 14.1-73.41 | pull transport from the collector, quickcheck report directory in archive 1, blocklist mode on demand | `--from` and `--compare` read extracted sets; `CLI_USER` and secret are taken from `ns_snapshot.conf` |
-| `netscaler-collector` (separate repository, to follow) | PowerShell 7 collector: verify sets, import idempotently, daily diff with classification and filters, report as traffic light, IoC rescan over 90 days | V2, step 1 of 3 (import), tested with synthetic sets | step 2 compare, step 3 report and alerting, encryption at rest, pull transport | reads `quickcheck/*.json` as a traffic-light input once the snapshot ships the directory |
+| `netscaler-snapshot` (not yet published) | daily file-level snapshot per appliance: four archives, manifest with timestamps and SHA-256, state of processes, listeners, cron and running config via a read-only service user, normalised diff of running vs. saved config | V9 in use (V10 built, not yet run on an appliance) | pull transport from the collector, quickcheck report directory in archive 1, blocklist mode on demand | `--from` and `--compare` read extracted sets; `CLI_USER` and secret are taken from `ns_snapshot.conf` |
+| `netscaler-collector` (not yet published) | PowerShell 7 collector: verify sets, import idempotently, daily diff with classification and filters, report as traffic light, IoC rescan over 90 days | V2, step 1 of 3 (import), tested with synthetic sets | step 2 compare, step 3 report and alerting, encryption at rest, pull transport | reads `quickcheck/*.json` as a traffic-light input once the snapshot ships the directory |
+| `netscaler-quickcheck-block` (in development, not yet published) | blocks addresses from quickcheck findings on the appliance: dry run by default, own service account, hard exclusions (trusted list, internal ranges, shared addresses), log with reason and expiry | 1.9, demo chain confirmed on an appliance, first real dry run pending | expiry handling, status page | reads the share file and `ns_quickcheck_observed_ips.tsv`, writes `ns_quickcheck.blocked_ips` |
 
 The quickcheck runs without either: without the snapshot it uses its own `ns_quickcheck.conf` and, without a service user, the saved configuration (option A). The optional CLI layer and the service user are described in `ns_quickcheck_README.md`, section 3.1.
 
@@ -153,6 +154,6 @@ Indicator data comes from the original publishers named per line in the rules fi
 
 ## License
 
-Apache License 2.0, see `LICENSE` and `NOTICE`. Provided "AS IS", without warranty of any kind; see `DISCLAIMER.md` (German and English). A verdict of this tool does not replace a forensic investigation or a vendor statement.
+Apache License 2.0, see `LICENSE`, `NOTICE` and `DISCLAIMER.md`. Provided "AS IS", without warranty of any kind; see `DISCLAIMER.md` (German and English). A verdict of this tool does not replace a forensic investigation or a vendor statement.
 
 Copyright 2026 ceterion AG.

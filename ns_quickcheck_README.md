@@ -21,38 +21,46 @@ Für wen welcher Abschnitt ist: **Betreiber** (Admin, der das Script laufen läs
 6. Vor der `RESULT`-Zeile stehen die fremden Adressen dieses Laufs mit Status (neu oder bekannt seit) und Sperrstatus; `coverage=full` in `RESULT` bestätigt, dass alle Kernprüfungen Daten hatten.
 7. Alle weiteren Dateien (Config, Whitelist, Sperrliste, Custom-Datei, Zuordnungstabelle) gehören in dasselbe Verzeichnis. Die Dateien dieses Laufs liegen in `/var/nssnapshot/quickcheck/`: Report, JSON, Adressliste, anonymisierte Fassungen. Nach außen geht nur `_anon.*` (Abschnitt 5.3).
 
-So sieht ein sauberer Lauf aus (gekürzt, anonymisiert; `fenster=168h` stammt hier aus `HOURS=168` in der Config, die Vorgabe des Scripts ist 72 h):
+So sieht ein sauberer Lauf aus (Offline-Lauf gegen die Fixture `clean` aus dem Repo, von `docs/tools/readme-example.sh` bei jedem Release erneuert; online steht im Kopf `modus=online` und die Logs kommen von der Appliance):
 
 ```
-ns_quickcheck 18.1  host=gw-01  modus=online  fenster=168h  regeln=2026-10-28e  cli=nscli (user01, cli_user aus ns_snapshot.conf)
-  [INFO]  Custom-Datei des Betreibers geladen: 78 aktive Indikator-Zeile(n), 0 CVE-Zeile(n) (betreiber-2026-10-20)
-  [INFO]  Sperrliste: 3 Eintrag/Eintraege (ns_quickcheck.blocked_ips und ACLs der Appliance); Befunde zu gesperrten Adressen vor dem Sperrdatum werden ORANGE (abgedeckt)
-Whitelist: /var/nssnapshot/ns_quickcheck.whitelist (4 Regeln)
+ns_quickcheck 18.16  host=gw-01  modus=offline  fenster=72h  regeln=2026-11-29  cli=none  2026-11-30 13:55:12 UTC
+Quelle: /var/nssnapshot/tmp/set
+Whitelist: nicht vorhanden (/var/nssnapshot/ns_quickcheck.whitelist); alle Befunde ungefiltert
+
 == 1 Build ==
-  [OK]    Build 14.1-73.46 enthaelt alle 11 Fix(es) fuer 14.1 der Regeldatei
-  [INFO]  Letzter Boot: 2026-10-09 06:10 (12 Tage)
+  [OK]    Build 14.1-73.57 enthaelt alle 41 Fix(es) fuer 14.1 der Regeldatei
+  [INFO]  Letzter Boot: 2026-10-06 12:55 (55 Tage)
+
 == 2 Exposure ==
   [OK]    Kein SAML SP/IdP - SAML-abhaengige CVEs nicht relevant
-  [INFO]  DTLS an 4 Gateway-vServer aktiv (CVE-2026-88772-Voraussetzung; auf gefixtem Build mitigiert)
+  [INFO]  DTLS an 1 Gateway-vServer aktiv (CVE-2026-88772-Voraussetzung; auf gefixtem Build mitigiert)
   [OK]    Enhanced ISN Generation aktiv
+  [INFO]  Management-Portal: NSIP nicht aus der ns.conf bestimmbar, ACL-Mitigation (CTX697263) nicht geprueft
+
 == 3 Mitigation ==
   [INFO]  Keine Mitigation-Policy gefunden (auf gefixtem Build ohne Spuren nicht erforderlich)
-== 4 Angriffsspuren (letzte 168h) ==
-  [INFO]  Gelesene Logs im Fenster: ns.log/nsvpn/messages/notice 84, httpaccess 15, httperror 3, auth.log 8, httpaccess.log (Management) 2, cron 4 Datei(en)
-  [OK]    Keine Injection-Muster in Logon-Zeilen der letzten 168h
-  [OK]    Keine nsaaad-Crashes im Fenster
-  [OK]    Webserver-Fehlerlog ohne Interpreter-Fehler ausserhalb der Stock-Pfade
-  [OK]    Keine Webshell-Sondierung im Webserver-Fehlerlog
-  [OK]    Management-Ebene (NITRO, GUI) nur von internen Adressen angesprochen
-  [INFO]  Anmeldungen an der Appliance im Fenster: console (2) nur interne Adressen
-  [INFO]  Gateway-Anmeldefehler im Fenster: 14, keine Adresse ueber den Schwellen (5 Fehlversuche, 10 Konten)
+
+== 4 Angriffsspuren (letzte 72h) ==
+  [INFO]  Gelesene Logs im Fenster: ns.log/nsvpn/messages/notice 0, httpaccess 0, httperror 0, auth.log 0, httpaccess.log (Management) 0, cron 0 Datei(en)
+  [GELB]  Keine ns.log/nsvpn.log/messages im Fenster (Pfad /var/nssnapshot/tmp/set/var/log) - Logs rotiert oder nicht im Snapshot
+
 == 5 Kompromittierungs-Schnellcheck ==
-  [OK]    netscaler/ns_monuploadd_err.pl: Hash entspricht dem Stock-Wert fuer 14.1-73.46
+  [INFO]  Monitor-Script laeuft unter dem Stock-Daemon (PID 4410, Parent: /netscaler/monuploadd monuploadd -P ) - regulaerer Mechanismus
+  [OK]    Keine sicherheitsrelevanten Aenderungen zwischen ns.conf.0 und ns.conf
   [OK]    Keine Schnellcheck-Treffer (ersetzt keinen vollen IoC-Scan)
+
 == 6 Verdict ==
-ACTION: OK
-Build gefixt, keine Spuren. Naechster Lauf nach dem naechsten Bulletin oder taeglich per Cron.
-RESULT host=gw-01 build=14.1-73.46 ... compromise=0 red=0 yellow=0 orange=0 coverage=full action=OK rules=2026-10-28e ...
+ACTION: INVESTIGATE
+Nicht vollstaendig geprueft: ns.log-Familie fehlt im Fenster; httpaccess fehlt im Fenster (Dropper, Sondierung, Quellen); Ein OK ist ohne diese Daten nicht moeglich. Logs bereitstellen (Fenster --hours vergroessern, Snapshot-Set mit Archiv 3) und wiederholen.
+Das Geraet ist gepatcht und zeigt keine Kompromittierungszeichen. Es gibt aber Beobachtungen, die jemand einordnen muss; sie stehen oben mit 'Zu tun'.
+Danach diesen Check wiederholen: sind die Punkte geklaert oder in der Whitelist, wird das Ergebnis OK.
+Offene Punkte:
+  - Offizieller Citrix-IoC-Scan (Console oder Support) als zweite Meinung, falls die Appliance vor dem Fix exponiert war.
+
+
+Erstellt mit netscaler-quickcheck 18.16 (Regelstand 2026-11-29), Apache 2.0, ceterion AG: ceterion.com/netscaler-quickcheck
+RESULT host=gw-01 build=14.1-73.57 mode=offline cli=none window=72h saml=0 vuln96=0 vuln_open=0 vuln63=0 vuln79=0 isn_open=0 traces=0 mitigation=0 unsaved=0 save_missing=0 compromise=0 red=0 yellow=1 orange=0 blocked_seen=0 trusted_seen=0 shell_sessions=0 shell_suspect=0 crashes=0 new=0 gone=0 lang=de coverage=partial action=INVESTIGATE rules=2026-11-29 script_sha256=0bfd92bff2de906a3cb0992ce9f77c25ce1410944cf60244d1fcd1f60b20e255 rules_sha256=e1e7830f4eb1c4f7db0e47a795a66521e7195a6bd48b050d9dd12dcc2c8f78c5 msg_sha256=e9c9a95536680596acd7ddd2d4876863635a5c7ee30171027dbd92f2685bbcfa custom=none custom_sha256=none cve_custom=0 cve_conflict=0 runtime=1s
 ```
 
 Ein exponiertes Gateway sieht an den meisten Tagen nicht so aus: Sondierungen, Dropper-Anfragen und Anmeldefehler sind Alltag. Was dann zu tun ist, steht in den "Zu tun"-Zeilen der Befunde und in Abschnitt 15 unter "Alles ist Gelb".
@@ -111,23 +119,25 @@ cat /var/nssnapshot/ns_quickcheck.secret
 Schritt 2, CLI: Policy, User, Bindung (Passwort aus Schritt 1 einsetzen, die CLI-Session danach beenden)
 ```
 show system parameter
-add system cmdPolicy cp_ns-quickcheck_ro ALLOW "(^show\s+(?!techsupport|system\s+(cmdPolicy|file)).*)|(^stat\s+.*)"
+add system cmdPolicy cp_ns-quickcheck_ro ALLOW "(^whoami$)|(^show\s+(aaa\s+session|ns\s+runningConfig|ns\s+simpleacl|responder\s+policy|vpn\s+trafficPolicy)(\s+.*)?$)|(^stat\s+denylist\s+global(\s+.*)?$)"
 add system user ns-quickcheck <PASSWORT> -externalAuth DISABLED -allowedManagementInterface CLI -timeout 300 -maxsession 1
 bind system user ns-quickcheck cp_ns-quickcheck_ro 100
 save ns config
 ```
 `localAuth` in `show system parameter` muss `ENABLED` sein. Die eingebaute Policy `read-only` reicht nicht, sie schließt `show ns runningConfig` aus.
 
-Schritt 3, Shell als root: Test (der zweite und dritte Befehl müssen abgewiesen werden)
+Schritt 3, Shell als root: Test ohne Nebenwirkung. Ziel der Anmeldung ist `127.0.0.1` (oder die NSIP); mit `%%` läuft `nscli` als interner Benutzer und das Konto bleibt ungenutzt. Bis 18.12 war das so; Policy und Test wie hier neu anlegen.
 ```
 PW=$(cat /var/nssnapshot/ns_quickcheck.secret)
-/netscaler/nscli -U %%:ns-quickcheck:$PW "show ns version"; echo RC=$?
-/netscaler/nscli -U %%:ns-quickcheck:$PW "save ns config"; echo RC=$?
-/netscaler/nscli -U %%:ns-quickcheck:$PW "shell"; echo RC=$?
+/netscaler/nscli -s -U 127.0.0.1:ns-quickcheck:$PW "whoami"; echo RC=$?
+/netscaler/nscli -s -U 127.0.0.1:ns-quickcheck:falsch "whoami"; echo RC=$?
+/netscaler/nscli -s -U 127.0.0.1:ns-quickcheck:$PW "show ns simpleacl"; echo RC=$?
+/netscaler/nscli -s -U 127.0.0.1:ns-quickcheck:$PW "show ns version"; echo RC=$?
 unset PW
 ```
+Erwartet: `UserName: "ns-quickcheck"` mit RC=0; `Invalid username or password` mit RC=1; Ausgabe mit RC=0; `Not authorized to execute this command` mit RC=1 (`show ns version` ist absichtlich nicht in der Policy). Keinen Befehl mit Nebenwirkung als Negativtest wählen. `-maxsession 1` genügt, das Script setzt die Befehle nacheinander ab. Ein `sh -x`-Trace des Scripts enthält das Passwort; nicht weitergeben.
 
-Schritt 4: in `ns_quickcheck.conf` eintragen, dann ein Lauf; die Kopfzeile zeigt `cli=nscli (ns-quickcheck)`.
+Schritt 4: in `ns_quickcheck.conf` eintragen (`CLI_USER`, `CLI_SECRET_FILE`, bei Bedarf `CLI_TARGET`, Vorgabe `127.0.0.1`), dann ein Lauf; die Kopfzeile zeigt `cli=nscli (ns-quickcheck)`. Vor der ersten Abfrage prüft das Script per `whoami`, als wer es angemeldet ist; stimmt der Name nicht mit `CLI_USER` überein, bleibt die CLI-Ebene aus und der Kopf nennt den Grund.
 ```
 CLI_USER=ns-quickcheck
 CLI_SECRET_FILE=/var/nssnapshot/ns_quickcheck.secret
@@ -232,7 +242,8 @@ Jede Option mit Wert gibt es in zwei Schreibweisen: `--option wert` und `--optio
 | Option | Wert | Wirkung | Vorgabe |
 |---|---|---|---|
 | `--hours` | Stunden | Logfenster: nur Logdateien, die in den letzten n Stunden geändert wurden; auch als `HOURS=` in der Config | 72 |
-| `--from` | Pfad | Offline-Lauf gegen ein entpacktes Snapshot-Set (Archiv 1, optional Archiv 3) | online |
+| `--from` | Pfad | Offline-Lauf gegen ein entpacktes Snapshot-Set (Archiv 1, optional Archiv 3)
+| `QC_NOW=<epoche>` | Umgebungsvariable | nur offline: fester Bezugszeitpunkt für Fenster und Dateiauswahl (statt der Uhr des Rechners); für Retro-Läufe gegen archivierte Sets die Set-Epoche aus `manifest/meta.tsv` setzen | online |
 | `--compare` | `cron`, `latest` oder Pfad | Vergleich gegen das jüngste vollständige Set, das jüngste Set oder ein entpacktes Archiv 1: neue oder geänderte Web-Dateien, neue System-User, neue Listener | kein Vergleich |
 | `--rules` | Pfad | Regeldatei; `ns_quickcheck.rules.custom` wird im selben Ordner gesucht | neben dem Script, sonst `/var/nssnapshot/` |
 | `--lang` | `de` oder `en` | Sprache von Report, Terminal, Adresslisten und JSON-Texten (Vorgabe `de`, Config `LANG_QC`); Katalog `ns_quickcheck.msg.<sprache>` neben dem Script, fehlende Keys fallen auf Deutsch zurück und werden im Kopf gezählt | |
@@ -566,7 +577,7 @@ Budget: 15 Minuten je Appliance-Typ. Wer das überspringt, bekommt beim Betreibe
 
 **Netzwerk.** Keine ausgehende Verbindung, keine DNS-Abfrage, kein Upload. Das Script prüft Verbindungen, es baut keine auf.
 
-**Zugangsdaten.** Die CLI-Ebene nutzt den Service-User aus `ns_snapshot.conf`, falls der Snapshot läuft, sonst aus `ns_quickcheck.conf` (beide root-owned, 600). Bekannte Schwäche: `nscli -U %%:user:passwort` übergibt das Passwort als Argument; es ist für die Dauer des Befehls (Sekunden) in der Prozessliste sichtbar. Deshalb ein eigener Service-User mit Read-only-Command-Policy, nie `nsroot`; `cli_script.sh` ohne Passwort, wo verfügbar. Reports enthalten keine Passwörter oder Hashes; der Config-Diff maskiert sie.
+**Zugangsdaten.** Die CLI-Ebene nutzt den Service-User aus `ns_snapshot.conf`, falls der Snapshot läuft, sonst aus `ns_quickcheck.conf` (beide root-owned, 600). Bekannte Schwäche: `nscli -U 127.0.0.1:user:passwort` übergibt das Passwort als Argument; es ist für die Dauer des Befehls (Sekunden) in der Prozessliste sichtbar. Deshalb ein eigener Service-User mit Read-only-Command-Policy, nie `nsroot`; `cli_script.sh` ohne Passwort, wo verfügbar. Reports enthalten keine Passwörter oder Hashes; der Config-Diff maskiert sie.
 
 **Fußzeile.** Report und anon-Fassungen enden mit "Erstellt mit netscaler-quickcheck <Version> (Regelstand <Stand>), Apache 2.0, ceterion AG: ceterion.com/netscaler-quickcheck"; `FOOTER=0` in der Config schaltet sie ab, der Report bleibt vollständig.
 
@@ -765,30 +776,10 @@ Ein Feldbefund gehört nie in ein Issue (die Adresse ist dein Befund, die Fundst
 | Maschine, Nutzer, unklar | Bewertung einer Adresse mit Anmeldefehlern nach Takt, Konten, Netz und Erfolg danach (4.3) |
 | Treffer | erfolgreiche Anmeldung nach einer Fehlserie; Kompromittierungszeichen, bis ein Mensch das Gegenteil feststellt |
 | Orange, abgedeckt | Befund zu einer Adresse, die laut Sperrliste vor der Beobachtung gesperrt war; zählt nicht als Spur |
+| `konten`, `konten_ok`, `fehl_ohne_konto` | Spalten der Adressliste je Lauf (AAA-Kategorien): verschiedene Konten mit Fehlversuch, mit Erfolg, Fehlversuche ohne Kontonamen; kumuliert `konten_max`, `konten_ok_max`. Ein Konto allein ist kein Spraying; das Sperr-Script nutzt `konten_max` als Schwelle |
 | `coverage` | `full` oder `partial` in RESULT: ob jede Kernprüfung Daten hatte; `partial` verhindert `OK` |
 | Defanged | URLs mit `hxxp` geschrieben, damit sie nicht anklickbar sind; Adressen stehen seit 17.18 unmaskiert |
 
 ## 17. Changelog README
 
-| Version | Datum | Änderung |
-|---|---|---|
-| v37 | 2026-10-31 | Script 18.0: Nachrichtenkatalog, `--lang`, `LANG_QC`, `code` im JSON, `lang`/`msg_sha256` in RESULT, Referenzreports in release.sh |
-| v36 | 2026-10-28 | Script 17.42: Cores (`.gz`, Verzeichnisse, `CORE_BOOT_LEVEL`), Regelstand e |
-| v35 | 2026-10-28 | Script 17.41: Abstürze "lieber mehr", Bewertung, `crashes=`, kumulierte Absturzdatei |
-| v34 | 2026-10-28 | Script 17.38: Verdict-Text, `vuln_open`, Anonymisierung von URLs und Domänen |
-| v33 | 2026-10-28 | Script 17.37: Fix-Build `pending` in der CVE-Tabelle; Runbook Schritt 7 nur noch Citrix-IoC-Scan |
-| v32 | 2026-10-27 | Script 17.36: Verzeichnisregeln nicht empfohlen (15, WORKFLOW ACHTUNG-Block), Zeitstempel je Web-Datei auf der Appliance |
-| v31 | 2026-10-27 | Script 17.34: Howto Whitelist neu (drei Regelformen, fünf Schritte, `--pin`), Web-Dateien mit Änderungszeit und Gruppierung, Zuordnungstabelle übergeht ungültige Einträge |
-| v30 | 2026-10-27 | Script 17.33: Whitelist-Hash-Pin und `$`-Warnung (15), Web-Dateien-Einordnung über alle Dateien, Anonymisierer-Schutz für Reportwörter |
-| v29 | 2026-10-27 | Script 17.32 und Regelstand 2026-10-27: Selbsttreffer durch nsprofmon beseitigt, Prozessabstürze als Ereignisse (Block 4), anonymisierte Adresslisten und Share-Datei (5.2) |
-| v28 | 2026-10-27 | Script 17.31: Vertrauensliste (5.5), `TRUST_LEVEL`, `FOOTER`, `--trusted`; Fußzeile im Report |
-| v27 | 2026-10-23 | Script 17.30 und Regelstand 2026-10-23: CTX697263 (PHP2Shell, Fix 14.1-73.49 / 13.1-64.32 seit Regelstand 2026-10-28) in Block 1, 2, 4b und 5; `PHP_ANOMALY_MIN`; `vuln63` |
-| v26 | 2026-10-22 | Schnellstart nach `/var/nssnapshot/`; 8.7 ohne Nennung einzelner Community-Werkzeuge; englische Fassung `ns_quickcheck_README.en.md` |
-| v25 | 2026-10-22 | Korrekturen nach Review: Sperrliste 5.4 auf drei Felder, `--hours`-Vorgabe 72 (plus `HOURS` in 4.2), `webshell_hit` in 5.2, elf Spalten der kumulierten Liste, Verdict-Regeln nach 7.1, Service-User-Quellen in 4.2 und 10 |
-| v24 | 2026-10-21 | Für Script 17.29 und Regelstand 2026-10-21d: gelesene Logs (3), Konfiguration (4.2) und Schwellen (4.3) als Tabellen, Block 4 in vier Gruppen mit den AAA-Befunden (Treffer, Brute Force, Schläfer, Spraying, intern), `coverage`, Sperrliste, Adressliste mit 11 Spalten, Howtos Responder-Quelle und Lockout, FAQ "Alles ist Gelb" und "Wen rufe ich an", Glossar |
-| v23 | 2026-10-21 | Neu geschrieben für Script 17.9: Titel, Abschnitte ab 1, vollständige Optionstabelle, Sicherheitsbetrachtung, Schnellstart, Verdict-Entscheidungstabelle, Adressliste, Anonymisierung, Herkunftsprotokoll, Custom-Datei, JSON, FAQ, Glossar, Grenzen bereinigt, Abschnittsnummern bereinigt |
-| v22 | 2026-10-20 | Verdict-Begriffe `UPDATE`, `INVESTIGATE` |
-| v21 | 2026-10-15 | Script-V15, Release-Struktur |
-| v5 bis v20 | 2026-10-08 bis 10-14 | Entwicklungsstände, siehe CHANGELOG.md |
-
-**CTX697305 (12.11.2026):** 28 CVEs, Fix-Builds 14.1-73.57, 13.1-64.39, 14.1-FIPS 73.58, 13.1-FIPS/NDcPP 37.293. CVE-2026-120868 (Packet Processing, CVSS 9.3) hat keine Konfigbedingung: jede Appliance unter dem Fix-Build ist Rot. Die übrigen Bedingungen folgen den Prüfmustern des Bulletins (Annahmen im Zeilentext der Regeldatei). Kein Workaround, keine bekannten Indikatoren; Abstürze von nsppe/nsaaad auf ungefixtem Build sind der Hinweis. CVE-2026-111348: `httperror.log`-Rotationen und Support-Bundles aus der Zeit vor dem Upgrade können Anmeldematerial enthalten; geschützt sichern, Aufbewahrung mit dem Incident-Prozess abstimmen (Einschätzung, keine Herstelleranweisung). Hinweis: Die IDs 111343 bis 111349 sind bei MITRE anderen Produkten zugeordnet, vermutlich ein Nummernfehler im Bulletin; die Regeldatei führt die Bulletin-IDs.
+Seit 18.15 nur noch in `CHANGELOG.de.md` (Repo) und den Release-Notes unter `docs/releases/`; die README nennt keine Versionsverläufe mehr.

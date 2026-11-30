@@ -23,38 +23,47 @@ Which section is for whom: **Operators** (the admin who runs the script): 1 to 7
 6. Before the `RESULT` line you find the external addresses of this run with their status (new or known since) and blocklist status; `coverage=full` in `RESULT` confirms that all core checks had data.
 7. All further files (config, whitelist, block list, custom file, mapping table) belong in the same directory. The files of this run are in `/var/nssnapshot/quickcheck/`: report, JSON, address list, anonymized versions. Only `_anon.*` may leave the organization (section 5.3).
 
-A clean run looks like this (shortened, anonymized; `fenster=168h` here comes from `HOURS=168` in the config, the script default is 72 h):
+A clean run looks like this (offline run against the `clean` fixture from the repo, refreshed by `docs/tools/readme-example.sh` at every release; online the header shows `mode=online` and the logs come from the appliance):
 
 ```
-ns_quickcheck 18.1  host=gw-01  modus=online  fenster=168h  regeln=2026-10-28e  cli=nscli (user01, cli_user aus ns_snapshot.conf)
-  [INFO]  Custom-Datei des Betreibers geladen: 78 aktive Indikator-Zeile(n), 0 CVE-Zeile(n) (betreiber-2026-10-20)
-  [INFO]  Sperrliste: 3 Eintrag/Eintraege (ns_quickcheck.blocked_ips und ACLs der Appliance); Befunde zu gesperrten Adressen vor dem Sperrdatum werden ORANGE (abgedeckt)
-Whitelist: /var/nssnapshot/ns_quickcheck.whitelist (4 Regeln)
+ns_quickcheck 18.16  host=gw-01  mode=offline  window=72h  rules=2026-11-29  cli=none  2026-11-30 13:55:13 UTC
+  [INFO]  Language en; 0 keys without translation (shown in German)
+Source: /var/nssnapshot/tmp/set
+Whitelist: not present (/var/nssnapshot/ns_quickcheck.whitelist). All findings unfiltered
+
 == 1 Build ==
-  [OK]    Build 14.1-73.46 enthaelt alle 11 Fix(es) fuer 14.1 der Regeldatei
-  [INFO]  Letzter Boot: 2026-10-09 06:10 (12 Tage)
+  [OK]    Build 14.1-73.57 contains all 41 fix(es) for 14.1 from the rules file
+  [INFO]  Last boot: 2026-10-06 12:55 (55 days)
+
 == 2 Exposure ==
-  [OK]    Kein SAML SP/IdP - SAML-abhaengige CVEs nicht relevant
-  [INFO]  DTLS an 4 Gateway-vServer aktiv (CVE-2026-88772-Voraussetzung; auf gefixtem Build mitigiert)
-  [OK]    Enhanced ISN Generation aktiv
+  [OK]    No SAML SP/IdP - SAML-dependent CVEs not relevant
+  [INFO]  DTLS active on 1 gateway vServer(s) (precondition for CVE-2026-88772; mitigated on a fixed build)
+  [OK]    Enhanced ISN Generation active
+  [INFO]  Management portal: NSIP not determinable from ns.conf, ACL mitigation (CTX697263) not checked
+
 == 3 Mitigation ==
-  [INFO]  Keine Mitigation-Policy gefunden (auf gefixtem Build ohne Spuren nicht erforderlich)
-== 4 Angriffsspuren (letzte 168h) ==
-  [INFO]  Gelesene Logs im Fenster: ns.log/nsvpn/messages/notice 84, httpaccess 15, httperror 3, auth.log 8, httpaccess.log (Management) 2, cron 4 Datei(en)
-  [OK]    Keine Injection-Muster in Logon-Zeilen der letzten 168h
-  [OK]    Keine nsaaad-Crashes im Fenster
-  [OK]    Webserver-Fehlerlog ohne Interpreter-Fehler ausserhalb der Stock-Pfade
-  [OK]    Keine Webshell-Sondierung im Webserver-Fehlerlog
-  [OK]    Management-Ebene (NITRO, GUI) nur von internen Adressen angesprochen
-  [INFO]  Anmeldungen an der Appliance im Fenster: console (2) nur interne Adressen
-  [INFO]  Gateway-Anmeldefehler im Fenster: 14, keine Adresse ueber den Schwellen (5 Fehlversuche, 10 Konten)
-== 5 Kompromittierungs-Schnellcheck ==
-  [OK]    netscaler/ns_monuploadd_err.pl: Hash entspricht dem Stock-Wert fuer 14.1-73.46
-  [OK]    Keine Schnellcheck-Treffer (ersetzt keinen vollen IoC-Scan)
+  [INFO]  No mitigation policy found (not required on a fixed build without traces)
+
+== 4 Attack traces (last 72h) ==
+  [INFO]  Logs read in the window: ns.log/nsvpn/messages/notice 0, httpaccess 0, httperror 0, auth.log 0, httpaccess.log (management) 0, cron 0 file(s)
+  [YELLOW] No ns.log/nsvpn.log/messages in the window (path /var/nssnapshot/tmp/set/var/log) - logs rotated or not in the snapshot
+
+== 5 Compromise quick check ==
+  [INFO]  Monitor script runs under the stock daemon (PID 4410, parent: /netscaler/monuploadd monuploadd -P ) - regular mechanism
+  [OK]    No security-relevant changes between ns.conf.0 and ns.conf
+  [OK]    No quick check hits (does not replace a full IoC scan)
+
 == 6 Verdict ==
-ACTION: OK
-Build gefixt, keine Spuren. Naechster Lauf nach dem naechsten Bulletin oder taeglich per Cron.
-RESULT host=gw-01 build=14.1-73.46 ... compromise=0 red=0 yellow=0 orange=0 coverage=full action=OK rules=2026-10-28e ...
+ACTION: INVESTIGATE
+Not fully checked: ns.log family missing in the window; httpaccess missing in the window (dropper, probing, sources); An OK is not possible without this data. Provide logs (increase the --hours window, snapshot set with archive 3) and repeat.
+The appliance is patched and shows no signs of compromise. There are observations someone must assess; they are listed above with 'To do'.
+Then repeat this check: once the points are clarified or whitelisted, the result becomes OK.
+Open points:
+  - Official Citrix IoC scan (Console or Support) as a second opinion if the appliance was exposed before the fix.
+
+
+Created with netscaler-quickcheck 18.16 (rules stand 2026-11-29), Apache 2.0, ceterion AG: ceterion.com/netscaler-quickcheck
+RESULT host=gw-01 build=14.1-73.57 mode=offline cli=none window=72h saml=0 vuln96=0 vuln_open=0 vuln63=0 vuln79=0 isn_open=0 traces=0 mitigation=0 unsaved=0 save_missing=0 compromise=0 red=0 yellow=1 orange=0 blocked_seen=0 trusted_seen=0 shell_sessions=0 shell_suspect=0 crashes=0 new=0 gone=0 lang=en coverage=partial action=INVESTIGATE rules=2026-11-29 script_sha256=0bfd92bff2de906a3cb0992ce9f77c25ce1410944cf60244d1fcd1f60b20e255 rules_sha256=e1e7830f4eb1c4f7db0e47a795a66521e7195a6bd48b050d9dd12dcc2c8f78c5 msg_sha256=e070c43eb921d31c785f960b9ffdd5e098bca21c8a38801c183de05fe1aee02f custom=none custom_sha256=none cve_custom=0 cve_conflict=0 runtime=0s
 ```
 
 The block headings read: 1 Build, 2 Exposure, 3 Mitigation, 4 attack traces, 5 quick compromise check, 6 verdict.
@@ -115,23 +124,25 @@ cat /var/nssnapshot/ns_quickcheck.secret
 Step 2, CLI: policy, user, binding (insert the password from step 1, then close the CLI session)
 ```
 show system parameter
-add system cmdPolicy cp_ns-quickcheck_ro ALLOW "(^show\s+(?!techsupport|system\s+(cmdPolicy|file)).*)|(^stat\s+.*)"
+add system cmdPolicy cp_ns-quickcheck_ro ALLOW "(^whoami$)|(^show\s+(aaa\s+session|ns\s+runningConfig|ns\s+simpleacl|responder\s+policy|vpn\s+trafficPolicy)(\s+.*)?$)|(^stat\s+denylist\s+global(\s+.*)?$)"
 add system user ns-quickcheck <PASSWORD> -externalAuth DISABLED -allowedManagementInterface CLI -timeout 300 -maxsession 1
 bind system user ns-quickcheck cp_ns-quickcheck_ro 100
 save ns config
 ```
 `localAuth` in `show system parameter` must be `ENABLED`. The built-in policy `read-only` is not sufficient, it excludes `show ns runningConfig`.
 
-Step 3, shell as root: test (the second and third commands must be rejected)
+Step 3, shell as root: test without side effects. The login target is `127.0.0.1` (or the NSIP); with `%%`, `nscli` runs as the internal user and the account stays unused. That was the case up to 18.12; create policy and test as shown here.
 ```
 PW=$(cat /var/nssnapshot/ns_quickcheck.secret)
-/netscaler/nscli -U %%:ns-quickcheck:$PW "show ns version"; echo RC=$?
-/netscaler/nscli -U %%:ns-quickcheck:$PW "save ns config"; echo RC=$?
-/netscaler/nscli -U %%:ns-quickcheck:$PW "shell"; echo RC=$?
+/netscaler/nscli -s -U 127.0.0.1:ns-quickcheck:$PW "whoami"; echo RC=$?
+/netscaler/nscli -s -U 127.0.0.1:ns-quickcheck:wrong "whoami"; echo RC=$?
+/netscaler/nscli -s -U 127.0.0.1:ns-quickcheck:$PW "show ns simpleacl"; echo RC=$?
+/netscaler/nscli -s -U 127.0.0.1:ns-quickcheck:$PW "show ns version"; echo RC=$?
 unset PW
 ```
+Expected: `UserName: "ns-quickcheck"` with RC=0; `Invalid username or password` with RC=1; output with RC=0; `Not authorized to execute this command` with RC=1 (`show ns version` is deliberately not in the policy). Never pick a command with side effects as the negative test. `-maxsession 1` is enough, the script issues its commands one after another. An `sh -x` trace of the script contains the password; do not share it.
 
-Step 4: add to `ns_quickcheck.conf`, then run once; the header line shows `cli=nscli (ns-quickcheck)`.
+Step 4: add to `ns_quickcheck.conf` (`CLI_USER`, `CLI_SECRET_FILE`, `CLI_TARGET` if needed, default `127.0.0.1`), then run once; the header line shows `cli=nscli (ns-quickcheck)`. Before the first query the script checks with `whoami` who it is logged in as; if the name differs from `CLI_USER`, the CLI layer stays off and the header names the reason.
 ```
 CLI_USER=ns-quickcheck
 CLI_SECRET_FILE=/var/nssnapshot/ns_quickcheck.secret
@@ -231,6 +242,7 @@ Every option that takes a value accepts two forms: `--option value` and `--optio
 |---|---|---|---|
 | `--hours` | hours | log window: only log files modified within the last n hours; also as `HOURS=` in the config | 72 |
 | `--from` | path | offline run against an extracted snapshot set (archive 1, optionally archive 3) | online |
+| `QC_NOW=<epoch>` | environment variable | offline only: fixed reference time for window and file selection (instead of the host clock); for retro runs against archived sets use the set epoch from `manifest/meta.tsv`
 | `--compare` | `cron`, `latest` or path | comparison against the latest complete set, the latest set or an extracted archive 1: new or changed web files, new system users, new listeners | no comparison |
 | `--rules` | path | rules file; `ns_quickcheck.rules.custom` is looked for in the same folder | next to the script, otherwise `/var/nssnapshot/` |
 | `--whitelist` | path | whitelist per appliance (`user:`, `listener:`, `path:`, `cron:`, `webfile:`) | next to the script |
@@ -557,7 +569,7 @@ Budget: 15 minutes per appliance type. Skip it and the operator gets a `FORENSIC
 
 **Network.** No outbound connection, no DNS query, no upload. The script checks connections, it does not open any.
 
-**Credentials.** The CLI layer uses the service user from `ns_snapshot.conf` if the snapshot runs, otherwise from `ns_quickcheck.conf` (both root-owned, 600). Known weakness: `nscli -U %%:user:password` passes the password as an argument; it is visible in the process list for the duration of the command (seconds). Hence a dedicated service user with a read-only command policy, never `nsroot`; `cli_script.sh` without a password where available. Reports contain no passwords or hashes; the config diff masks them.
+**Credentials.** The CLI layer uses the service user from `ns_snapshot.conf` if the snapshot runs, otherwise from `ns_quickcheck.conf` (both root-owned, 600). Known weakness: `nscli -U 127.0.0.1:user:password` passes the password as an argument; it is visible in the process list for the duration of the command (seconds). Hence a dedicated service user with a read-only command policy, never `nsroot`; `cli_script.sh` without a password where available. Reports contain no passwords or hashes; the config diff masks them.
 
 **Data in the output.** Original report and JSON contain host names, internal addresses, object names, log lines with user names and, since 17.25, the account names from failed gateway logons (personal data): internal to the operator, retention according to your own policy, `REPORT_KEEP_DAYS` deletes after 30 days. The anon versions replace what is in `ns.conf` or private, nothing more. Only anon versions leave the organization, after a spot check (5.3).
 
@@ -732,31 +744,10 @@ A field finding never belongs in an issue (the address is your finding, the sour
 | Machine, user, unclear | assessment of an address with failed logons by rate, accounts, network and success afterwards (4.3); in the output "Maschine", "Nutzer", "unklar" |
 | Hit | successful logon after a failure series; sign of compromise until a human establishes otherwise |
 | Orange, covered | finding for an address that according to the blocklist was blocked before the observation; does not count as a trace |
+| `konten`, `konten_ok`, `fehl_ohne_konto` | columns of the per-run address list (AAA categories): distinct accounts with failures, with successes, failures without an account name; cumulated `konten_max`, `konten_ok_max`. A single account is no spraying; the block script uses `konten_max` as threshold |
 | `coverage` | `full` or `partial` in RESULT: whether every core check had data; `partial` prevents `OK` |
 | Defanged | URLs written as `hxxp` so they are not clickable; addresses are unmasked since 17.18 |
 
 ## 17. README changelog
 
-| Version | Date | Change |
-|---|---|---|
-| v25 (English draft) | 2026-10-22 | English translation of v25; script output stays German (language note at the top); section 7.1: `INVESTIGATE` with "Nicht vollständig geprüft" for `coverage=partial` restated; option `--conf`: `HOURS` added to the parameter list |
-| v37 en | 2026-10-31 | English edition of v37: message catalog, `--lang` |
-| v36 en | 2026-10-28 | English edition of v36 |
-| v35 en | 2026-10-28 | English edition of v35: crashes reported more and rated harder, `crashes=` |
-| v34 en | 2026-10-28 | English edition of v34 |
-| v33 en | 2026-10-28 | English edition of v33: fix build `pending`, runbook step 7 |
-| v32 en | 2026-10-27 | English edition of v32: directory rules not recommended, WARNING block in WORKFLOW |
-| v31 en | 2026-10-27 | English edition of v31: whitelist howto with three rule forms and `--pin`, web files with change time |
-| v30 en | 2026-10-27 | English edition of v30: whitelist hash pin and `$` warning, web-file classification over all files, anonymizer guard for report words |
-| v29 en | 2026-10-27 | English edition of v29: self-hits removed (nsprofmon), process crashes as events |
-| v28 en | 2026-10-27 | English edition of v28: trusted list (5.5), `TRUST_LEVEL`, `FOOTER`, `--trusted`, report footer |
-| v27 en | 2026-10-23 | English edition of v27: script 17.30 and rules 2026-10-23, CTX697263 (PHP2Shell) in blocks 1, 2, 4b and 5, `PHP_ANOMALY_MIN`, `vuln63` |
-| v26 en | 2026-10-22 | English edition of v26: quick start to `/var/nssnapshot/`, 8.7 without naming individual community tools, rules stand 2026-10-22b |
-| v25 | 2026-10-22 | Corrections after review: blocklist 5.4 reduced to three fields, `--hours` default 72 (plus `HOURS` in 4.2), `webshell_hit` in 5.2, eleven columns of the cumulative list, verdict rules moved to 7.1, service user sources in 4.2 and 10 |
-| v24 | 2026-10-21 | For script 17.29 and rules version 2026-10-21d: logs read (3), configuration (4.2) and thresholds (4.3) as tables, block 4 in four groups with the AAA findings (hit, brute force, sleeper, spraying, internal), `coverage`, blocklist, address list with 11 columns, howtos responder source and lockout, FAQ "Everything is yellow" and "Whom do I call", glossary |
-| v23 | 2026-10-21 | Rewritten for script 17.9: title, sections from 1, complete option table, security considerations, quick start, verdict decision table, address list, anonymization, provenance record, custom file, JSON, FAQ, glossary, limits cleaned up, section numbers cleaned up |
-| v22 | 2026-10-20 | Verdict terms `UPDATE`, `INVESTIGATE` |
-| v21 | 2026-10-15 | Script V15, release structure |
-| v5 to v20 | 2026-10-08 to 10-14 | Development versions, see CHANGELOG.md |
-
-**CTX697305 (2026-11-12):** 28 CVEs, fix builds 14.1-73.57, 13.1-64.39, 14.1-FIPS 73.58, 13.1-FIPS/NDcPP 37.293. CVE-2026-120868 (packet processing, CVSS 9.3) has no configuration condition: every appliance below the fix build is red. The other conditions follow the bulletin's check strings (assumptions in the row text of the rules file). No workaround, no known indicators; nsppe/nsaaad crashes on an unfixed build are the hint. CVE-2026-111348: `httperror.log` rotations and support bundles from before the upgrade may hold logon material; save them protected and agree retention with the incident process (assessment, not a vendor instruction). Note: IDs 111343 to 111349 are assigned to other products at MITRE, probably a numbering error in the bulletin; the rules file carries the bulletin IDs.
+Since 18.15 only in `CHANGELOG.md` (repo) and the release notes under `docs/releases/`; the README no longer carries a version history.

@@ -16,7 +16,7 @@
 # NetScaler ADC / Gateway - Sicherheits-Triage auf der Appliance: ein Lauf, ein Verdict. Entstanden fuer CTX697096,
 # CTX697174 und CTX697191, gebaut fuer die Bulletins danach.
 #
-# Version : 18.12 (2026-11-13)
+# Version : 18.16 (2026-11-30)
 # Autor   : ceterion AG, Jens Miltenberger
 # Plattform: NetScaler 13.1 / 14.1 (FreeBSD), /bin/sh. Offline auch Linux/macOS/WSL.
 # Dateien : ns_quickcheck.conf (optional), ns_quickcheck.rules, ns_quickcheck.whitelist (optional)
@@ -60,361 +60,104 @@
 # Verhalten: read-only, keine Named Pipes, Log- und Payload-Zeilen immer defanged.
 # Exit-Codes: 0 OK, 1 INVESTIGATE, 2 UPDATE oder FORENSICS_FIRST, 3 Fehler
 #
-# Changelog
-#   18.12 2026-11-13 Lab-Lauf nach Upgrade: Loopback (127.x, ::1) nicht mehr als SSH-Brute-Force-Quelle (interne Prozesse beim Boot),
-#                    sondern INFO; leere "Log:"-Zeile im Absturzblock entfaellt; Verdict-Ziel nennt den veroeffentlichten Build
-#                    (RELEASED_*); nummerierte Core-Verzeichnisse werden nach der neuesten Datei datiert, nicht nach der
-#                    Verzeichniszeit (der Boot fasst das Verzeichnis an; alte Cores wurden als neue Abstuerze gemeldet).
-#   18.11 2026-11-13 Review 13.11. (NSR-23): je offener CVE nur ein JSON-Objekt (Code BUILD_VULN_<CVE>), die generische Zeile
-#                    bleibt im Textreport. Core-Verzeichnisse bis 2 min vor der geschaetzten Boot-Zeit gelten als Boot-Nachlauf
-#                    (Uptime-Rundung). Logzeilen-Zaehlung der Absturzpruefung nach dem Fensterfilter. Vergleichsblock gibt
-#                    Katalogtexte ohne Logzeilen-Bereinigung aus. Regelstand 2026-11-13 (NSR-19/20/21/22).
-#   18.10 2026-11-13 Fensterfilter der Absturzpruefung (18.8) wirkte auf FreeBSD nicht: awk-Intervall {4} ist dort kein Regex;
-#                    ausgeschriebene Zeichenklassen, Plattform-Lint 7. Kompakte CVE-Zeilen im JSON tragen den Code BUILD_VULN_<CVE>
-#                    statt BUILD_VULN_JSON_PREFIX (Vergleich zeigt neue und weggefallene CVEs einzeln). RELEASED_<train> aus
-#                    der Regeldatei: Ziel-Build-Zeile nennt den veroeffentlichten Build, wenn er vom Fix-Stand abweicht (73.57/73.58).
-#   18.9  2026-11-12 Regelstand 2026-11-12: CTX697305 (28 CVEs, Fix 14.1-73.57 / 13.1-64.39 / FIPS 73.58 und 37.293); Script
-#                    Fixtures auf 14.1-73.57 gehoben (Stock-Hash fuer 73.57 noch unbekannt). logs_in_window() nutzt QC_NOW (Testhaken),
-#                    sonst haengt die Fixture crash-old an der Uhr des Rechners.
-#   18.8  2026-11-06 Absturz-Ereignisse vor dem Fensterbeginn werden verworfen (Lab: elf Tage alte Segfaults als Rot, weil nur die
-#                    Datei nach Aenderungszeit gewaehlt wurde); Ereignisse ohne lesbaren Zeitstempel bleiben. Reichweite des Logbestands
-#                    aus der ersten Zeile mit lesbarem Datum (erste 50 Zeilen) statt der ersten Zeile.
-#   18.7  2026-11-06 Windows-Zeilenenden (CR) in Betreiberdateien (Config, Whitelist, Sperr-, Vertrauensliste, Custom-Regeln)
-#                    werden beim Einlesen entfernt und im Kopf gemeldet (Betreiber: ": not found" je Zeile, HOURS keine Zahl).
-#                    Fehlermeldungen vor dem Katalog-Laden nutzen den deutschen Katalog, falls er neben dem Script liegt.
-#   18.6  2026-11-06 Profilmarken je Teilpruefung in Block 4 (injection, csp, crash, dropper, httperr, mgmt, auth, aaa, shell,
-#                    trust); Nicht-ASCII in INFO-Werten bereinigt (Rohbytes aus CSP-Werten standen im Report); CSP-Befundtext:
-#                    Browser-Bericht per POST application/csp-report an den report-uri, Felder vom Client.
-#   18.5  2026-11-05 Anonymisierer: ein Muster je Klasse (ip, host, user) statt eines je Tabelleneintrag und Zeile; anon_add
-#                    gebuendelt. ANON_ACCOUNTS=0: keine anon-Fassungen der Kontendateien im Lauf, bei Bedarf --anon <datei>
-#                    (Footer nennt den Befehl). QC_PROFILE: Start, Ende, Dauer je Block, auch im JSON (profile).
-#   18.4  2026-11-05 msg(): Endlosschleife, wenn ein eingesetzter Wert selbst %<ziffer> enthaelt (URL-kodierte Payloads wie
-#                    %2527 in CSP- und Injection-Zeilen; Betreiber-Gateway 05.11., Shell minutenlang bei 100 %). Ersetzung jetzt
-#                    von links nach rechts ohne erneutes Durchsuchen eingesetzter Werte; nicht belegte Platzhalter werden vor dem
-#                    Einsetzen aus der Vorlage entfernt, nie aus Werten (vorher wurde %2527 zu 527).
-#   18.3  2026-11-05 Laufzeit: ns.log-Familie und messages werden einmal entpackt und dedupliziert in den Arbeitsordner
-#                    geschrieben (LOG_CACHE_MAX_MB, Vorgabe 500), catns liest danach die Cache-Datei statt 16 mal alle Archive
-#                    (Betreiber-Gateway mit 2 Tagen Rotation: Minuten CPU, Abbruch). CSP-Block in einem Durchlauf. QC_PROFILE=1
-#                    schreibt Sekunden je Block nach stderr und als INFO in Block 6. VIP-Fallback auf add cs vserver.
-#   18.2  2026-11-05 CSP-Reports: Grundlast-INFO (Reports ohne Payload, haeufigste blockierte Quellen), CSP_SCAN_LEVEL=red|yellow
-#                    fuer Betreiber mit regelmaessigen Scans, "Zu tun" mit Firewall-Suche (lokales Zeitfenster, Gateway-VIPs,
-#                    Access-Log-Gegenprobe). Versionsregel: jede Aenderung an Script, Regeldatei oder Katalog ergibt eine neue
-#                    Versionsnummer; release.sh prueft die eingefrorenen Release-Notes gelaufener Staende.
-#   18.1  2026-11-05 CSP-Reports (CSP_REPORT_RE): Injection-Payload im Feld blocked-uri ist ein eigener Rot-Befund "Scanner-Payload
-#                    im CSP-Report" mit Quellsuche ueber CSP_REPORT_PATH_RE im Access-Log, ohne Download-Host (der FQDN in der
-#                    Zeile ist das Gateway selbst). Anonymisierung: oeffentliche Gateway-Namen aus "accessing page https://<host>/"
-#                    und "Hostname: <host>" (Responder) kommen in die Zuordnungstabelle; sie standen im Klartext.
-#   18.1  2026-11-05 Betreiber-Lauf 05.11. 06:13 abgebrochen: bash.log enthielt tausende Zeilen aus Systemscripten (Konto und TTY
-#                    "(null)", mastools), der Report wuchs auf 4000 Zeilen, die Kontendateien formatierten jede Zeile mit einem
-#                    eigenen perl-Aufruf. Neu: SHELL_CHECK=0 als Vorgabe (Shell-Block nur auf Wunsch), nur interaktive TTYs
-#                    (/dev/pts*, /dev/ttyu*), Befehle im Report auf SHELL_CMD_MAX begrenzt, Kontendateien in einem perl-Durchlauf.
-#   18.1  2026-11-05 Shell-Aktivitaet (bash.log, sh.log): Sitzungen je Shell-PID mit Konto, TTY, Beginn, Ende, Befehlen (INFO);
-#                    Gelb ohne Anmeldung in auth.log in den SHELL_LOGIN_WIN Minuten davor (Shell ohne Login = Webshell-Muster)
-#                    oder mit Anmeldung von nicht interner Adresse; Rot bei SHELL_SUSPECT_RE mit Befehl, Quelladresse als
-#                    shell_source. shell_sessions=<n> shell_suspect=<n> in RESULT. AAA_FACTOR_LOG: eigene Datei fuer Faktor-Zeilen.
-#   18.1  2026-11-05 [TRUST] kompakt: ein Block mit einer Zeile je vertrauter Adresse (Kategorien, Gueltigkeit, Bemerkung) und
-#                    dem Pruefabsatz einmal statt einem Block je Adresse; die Warnung "steht in trusted_ips, war als Angreifer
-#                    gefuehrt" ist eine Zeile mit allen Adressen und erscheint nur im ersten Lauf, in dem die Adresse vertraut ist.
-#   18.1  2026-11-05 Sitzungsgeheimnisse: "Session Key", "SessionId"/"SessionID" aus show aaa session sowie Cookie-Werte (NSC_*)
-#                    in Responder-Zeilen werden schon im Original-Report maskiert (***), nicht erst in der anon-Fassung;
-#                    der Zaehler "Geheimnisse maskiert" nennt sie mit.
-#   18.1  2026-11-05 Befund-Code im JSON: in 18.0 angekuendigt und dokumentiert, aber nicht ausgegeben (msg.last wurde nie
-#                    gelesen); jetzt "code" je Befund in red/yellow/orange/trust. Abdeckung gegen Rotation: reicht die aelteste
-#                    Datei einer Logfamilie nicht bis zum Fensterbeginn, coverage=partial mit INFO (Tage je Rotation). Vergleich mit
-#                    dem letzten Lauf (juengstes JSON im Reportverzeichnis): neue und weggefallene Rot-/Gelb-Codes als INFO,
-#                    new=<n> und gone=<n> in RESULT.
-#   18.1  2026-11-05 Anonymisierung: Konten mit Nicht-ASCII-Zeichen (Umlaute) erscheinen im Report mit "." je Byte (show);
-#                    diese Schreibweise kommt jetzt ebenfalls in die Zuordnungstabelle, sonst blieb der Name lesbar (m..ller statt mueller).
-#   18.1  2026-11-05 Kontendateien: <report>_accounts.tsv (je Konto: Fehlversuche, Erfolge, Adressen, Lage A-G), <report>_logons.tsv
-#                    (Zeitachse je Ereignis), ns_quickcheck_observed_accounts.tsv (kumuliert je Konto, Ereignisse nur einmal gezaehlt);
-#                    Gelb bei Konto mit Fehlversuchen an >= ACC_DAYS_MIN Tagen ohne jeden Erfolg; anon-Fassungen; Footer-Zeile.
-#   18.1  2026-11-05 Betreiber-Lauf 14:49: Sammeladresse mit 11 Konten je einmal gescheitert und 5 danach erfolgreich wurde als
-#                    "Erfolg nach Fehlserie" (Rot, FORENSICS_FIRST) gewertet. Neu: Kontenzahl allein macht keine Maschine mehr, wenn
-#                    die Adresse die Sammel-Schwellen erfuellt; ein Treffer braucht Maschinen-Takt oder genau ein Konto mit Erfolg
-#                    nach der Fehlserie (ein Sprayer findet ein Passwort, Nutzer hinter einem Proxy finden viele). Kontonamen werden
-#                    normalisiert (Kleinschreibung, Domaenenpraefix ab), Rohformen gehen in die Zuordnungstabelle.
-#   18.1  2026-11-05 Fehler: msg() vor dem Katalog aufgerufen (CLI_USER aus der Snapshot-Config, Fehlerpfade der Optionen):
-#                    Notfall-msg() am Anfang, Kopfzeilen-Hinweis wird nach dem Laden aufgeloest. --anon liest jetzt auch
-#                    Pipes (/dev/stdin). Konten aus Erfolgszeilen kommen in die Zuordnungstabelle (vorher nur aus Fehlversuchen).
-#   18.1  2026-11-05 Spaeter Erfolg: Erfolg desselben Kontos von derselben Adresse innerhalb AAA_OK_WIN_LATE (24 h) nach dem
-#                    letzten Fehlversuch ergibt "Nutzer, Erfolg nach n h" als INFO (aaa_late_user) statt Gelb; von anderer
-#                    Adresse bleibt die Bewertung.
-#   18.1  2026-11-05 nFactor: LOGIN_FAILED nach bestandenem erstem Faktor desselben Kontos (AAA_FACTOR_OK_RE, 120 s)
-#                    gilt als Nutzer mit falschem Passwort; Adressen, deren Fehlversuche alle so erklaert sind, werden INFO
-#                    (aaa_factor_ok, Empfehlung F), teilweise erklaerte mit Zusatz; fehlende Faktor-Zeilen bei nFactor-Config
-#                    ergeben eine INFO (Severity DEBUG nur mit audit logLevel ALL lokal).
-#   18.1  2026-11-04 Sammeladressen: eine Adresse mit vielen erfolgreichen Anmeldungen vieler Konten im Fenster
-#                    (AAA_SHARED_OK, AAA_SHARED_USERS) ist ein Proxy, NAT oder Carrier; ihre Fehlversuche werden als INFO
-#                    gefuehrt (Kategorie aaa_shared, nie in Share-Datei und Feed), kontenbezogene Pruefungen (Brute Force,
-#                    Erfolg nach Fehlserie, Maschinen-Takt, Spraying ohne Erfolg) bleiben unveraendert. Kategorie der
-#                    vertrauten Schlaefer heisst trusted_aaa_sleeper (vorher trusted_aaa_schlaefer).
-#   18.0  2026-10-30 Nachrichtenkatalog: alle Report-, Terminal- und Dateitexte liegen in ns_quickcheck.msg.<sprache>
-#                    (KEY<TAB>Text, Platzhalter %1..%9) neben dem Script; --lang de|en (Config LANG_QC), Vorgabe de;
-#                    fehlende Keys fallen auf de zurueck und werden im Kopf gezaehlt. Jeder Befund traegt den Key als
-#                    code im JSON. Kennungen ([OK] ... [TRUST]) kommen aus dem Katalog, Spaltenbreite wird berechnet.
-#                    Deutsche Ausgabe byteidentisch zu 17.44 (release.sh prueft gegen Referenzreports).
-#   17.44 2026-10-30 Vier Fehler aus der Katalog-Durchsicht: Sperrdatum in der Injection-Quellenliste doppelt ("ab
-#                    2026-10-202026-10-20"); Verdict bei offener SAML-CVE nannte "Ziel: 14.1-." ($FIXB nie gesetzt, jetzt
-#                    FIXMAX); toter Mitigation-Satz im INVESTIGATE-Zweig entfernt; --compare filterte die Whitelist auf Zeilen
-#                    mit vorangestelltem NEU/GEAENDERT, verankerte webfile-Regeln griffen nicht.
-#   17.43 2026-10-28 Boot-Cores (INFO) zaehlen nicht mehr als Core-Beleg; ohne Ereignis kein Gelb-Block ("0 Ereignisse,
-#                    1 Beleg" beim Betreiber). Core-Belegliste ohne Boot-Cores.
-#   17.42 2026-10-28 Cores: komprimierte Dateien (<proc>-<pid>.gz) werden dem Ereignis zugeordnet statt als Phantom-
-#                    Ereignis gezaehlt; nummerierte Verzeichnisse /var/core/<n> gelten als Verzeichnis-Core (Prozess
-#                    unbekannt): leer und innerhalb 15 min nach Boot = INFO "Boot-Nachlauf" (CORE_BOOT_LEVEL=info, Vorgabe;
-#                    yellow macht Gelb daraus), sonst Gelb als Ereignis. Verdict: Mitigation-Satz nur bei offener CVE.
-#                    Regelstand 2026-10-28e: Stock-Hash 14.1-73.49 (Lab und Betreiber). Freeze.
-#   17.41 2026-10-28 Abstuerze, Linie "lieber mehr": jedes Ereignis mindestens Gelb; Rot bei nsaaad mit SAML ab dem zweiten
-#                    Ereignis in 24 h, httpd bei offenem PHP2Shell, nsppe mit DTLS-Fehlern, jedem Prozess ab drei Ereignissen
-#                    in 24 h, demselben Prozess an drei Tagen (kumulierte Datei ns_quickcheck_observed_crashes.tsv), und bei
-#                    einer SAML-Anfrage oder einem externen Management-Request in den 120 s vor dem Absturz (Adresse als
-#                    crash_trigger in die Adresslisten). Neue Belege: Apache-Worker-Abstuerze im Fehlerlog (HTTPERR_CRASH_RE),
-#                    Core-Datei ohne Logzeile, Neustart ohne reboot/shutdown im Audit-Log, Kernel-Panic (KERNEL_PANIC_RE),
-#                    Speicherdruck (KERNEL_MEM_RE). crashes=<n> in RESULT und JSON. Regelstand 2026-10-28d.
-#   17.40 2026-10-28 Prozessabstuerze: Zeilen des Pitboss-Prozesses selbst ("proc <name> (<pid>) SIGNALED" / "EXITED with status
-#                    0x8b") werden dem Ereignis zugeordnet; das Signal wird aus dem Exit-Status (128 + n) abgeleitet, wenn
-#                    keine Kernel-Zeile vorliegt (Regelstand 2026-10-28c, Lab 28.10.).
-#   17.39 2026-10-28 Prozessabstuerze: Restart-Zaehler je Ereignis (aus der folgenden "New pid"-Zeile) statt Hoechstwert je
-#                    Prozess; Core-Belege als Dateien /var/core/<proc>-<pid> und Verzeichnisse /var/core/<n>, je Ereignis an
-#                    die Zeile gehaengt; neue Zeilenarten "collecting core dump on", "Adding pitboss watch", Kernel "Core dump
-#                    of pid" (Regelstand 2026-10-28b, Lab 28.10.).
-#   17.38 2026-10-28 Verdict nennt die offenen CVEs und Bulletins mit Ziel-Build (bisher fest CTX697096 und leeres Ziel);
-#                    vuln96 nur noch fuer CTX697096-Zeilen, neues RESULT-Feld vuln_open=<n> (Zahl offener CVEs); Anmelde-
-#                    Zusammenfassung mit Konto je Quelle; Anonymisierung liest Hostnamen aus URLs und Domaenen aus
-#                    -ntDomain/-domain/-dnsSuffix/-searchFilter in ns.conf-Werten (Lab-Lauf 28.10.: StoreFront-URL und
-#                    NT-Domaene standen im Klartext in der anon-Fassung).
-#   17.37 2026-10-28 CVE-Tabelle: Fix-Build "pending" = Hersteller hat noch keinen Fix-Build veroeffentlicht; jede Appliance
-#                    des Trains gilt als verwundbar, Befund nennt "Fix-Build noch nicht veroeffentlicht (Stand <Regelstand>)".
-#                    Anlass: CTX697263 hatte vom 22. bis 27.10. keinen Fix-Build; der Regelstand 2026-10-23 trug die Builds
-#                    eines anderen Bulletins ein. Mit pending waere der Fehler nicht moeglich gewesen (Format 2, 1.4).
-#   17.36 2026-10-27 Zeitstempel je Web-Datei ueber perl statt awk-strftime (BWK-awk kennt strftime nicht, die Zeiten
-#                    fehlten auf der Appliance); Kopfzeile zaehlt Verzeichnisregeln der Whitelist als INFO (nicht empfohlen,
-#                    Pins je Datei verwenden). Plattform-Lint 4 gegen GNU-awk-Funktionen.
-#   17.35 2026-10-27 --pin-all <pfad>: Pin-Zeilen fuer alle Dateien unter dem Pfad (nicht nur Code), fuer die Whitelist mit
-#                    Hash je Datei (WORKFLOW, Abschnitt Whitelist).
-#   17.34 2026-10-27 Whitelist mit drei Regelformen: Verzeichnis (endet mit /; deckt nie Code ab), Datei (endet mit $),
-#                    Datei mit Pin ($@sha256=<hash>, Pflicht fuer Code: .js .php .pl .sh .cgi .py plugins.xml). WARN nur noch
-#                    fuer Regeln, die keiner Form entsprechen, und fuer Dateiregeln auf Code ohne Pin. --pin <pfad> gibt
-#                    fertige Pin-Zeilen fuer alle Code-Dateien darunter aus. Web-Dateien: Report listet alle nicht freigegebenen
-#                    Dateien mit Aenderungszeit (neueste zuerst), Terminal 8 plus "n weitere"; ab 20 Dateien je Verzeichnis
-#                    gruppiert (Code bleibt einzeln). Zuordnungstabelle: user-/mail-Eintraege unter 3 Zeichen oder mit
-#                    Reportwoertern werden beim Laden uebergangen (INFO), Tabelle bleibt unveraendert.
-#   17.33 2026-10-27 Anonymisierer: Konten unter 3 Zeichen und reservierte Woerter (OK, INFO, WARN, GELB, ROT, ORANGE, TRUST,
-#                    ACTION, RESULT, user, root, nsroot u. a.) kommen nicht in die Zuordnungstabelle; Benutzer "-" nie.
-#                    Web-Dateien: Einordnung ("Ergebnis") ueber alle geaenderten Dateien statt nur ueber die angezeigten;
-#                    ausfuehrbare Dateien (.js, .php, .pl, .sh, .cgi, plugins.xml) nie als Theme-Anpassung, eigener Hinweis
-#                    "ausfuehrbarer Code, Diff gegen Vorversion". Whitelist: optionaler Hash-Pin webfile:<regex>@sha256=<hash>
-#                    (Treffer nur bei gleichem Hash, sonst "freigegebene Datei erneut geaendert"), WARN bei webfile-Regeln
-#                    ohne abschliessendes $; Kopfzeile "Whitelist: nicht vorhanden". Zeitspanne der Webshell-Sondierung
-#                    chronologisch. Regressionstest AAA mit duplizierten Zeilen (Fixture aaa-dup).
-#   17.32 2026-10-27 Anonymisierte Adresslisten (_ips_anon.tsv je Lauf, ns_quickcheck_observed_ips_anon.tsv kumuliert:
-#                    ohne Hostname, Bemerkungen der Sperr- und Vertrauensliste entfernt) und Share-Datei _share.tsv fuer
-#                    die Weitergabe an ceterion (nur belastbare Kategorien, keine Appliance-Kennung). Selbsttreffer und Prozessabstuerze: nsprofmon_mgmt.pl-Zeilen (CPU-Momentaufnahmen, die den eigenen
-#                    grep und perl des Quickcheck samt Suchmustern loggen) werden beim Lesen der Syslog-Familie abgezweigt
-#                    und nur noch mit SUSPECT_PROC_RE geprueft; identische Zeilen aus ns.log und messages zaehlen einmal
-#                    (catns). Prozessabstuerze generisch: Pitboss- und Kernel-Zeilen (PITBOSS_RE, KERNEL_EXIT_RE, Regel-
-#                    stand 2026-10-27) werden zu Ereignissen je Prozess und PID mit Signal, Restart-Zaehler und Core-
-#                    Verzeichnis /var/core/<n> im Fenster; nsaaad wie bisher bewertet (Gelb, Rot mit SAML und offener
-#                    SAML-CVE), httpd Gelb mit Bezug CTX697263, nsppe mit DTLS-Fehlern Rot, andere INFO. Altes Muster als
-#                    NSAAAD_CRASH_LEGACY_RE: Treffer nur dort ergeben INFO "unbekanntes Format". Core-Verzeichnisse auch
-#                    ohne Logzeile (Rotation). Hinweis: Block 4 zeigt gegenueber 17.31 weniger Treffer, weil die
-#                    Selbsttreffer wegfallen, nicht weil weniger passiert.
-#   17.31 2026-10-27 Vertrauensliste ns_quickcheck.trusted_ips (adresse ; bis ; Bemerkung) oder --trusted <pfad>:
-#                    vertraute Adressen gelten bei Management, SSH und Anmeldefehlern als intern, fallen aus Versuchs-
-#                    Befunden heraus (Sondierung, Dropper, Spraying, Brute Force, Schlaefer) und erscheinen gesammelt
-#                    als [TRUST] in Blau ohne Verdict-Wirkung (TRUST_LEVEL=trust|yellow); Wirkungs-Befunde bleiben Rot
-#                    mit Zusatz. Ablaufdatum, Konflikt mit der Sperrliste als WARN, einmaliges Gelb beim Wechsel von
-#                    Angreifer- zu Vertrauensliste, Kategorie trusted_<art> in den Adresslisten, trusted_seen= in RESULT,
-#                    Liste trust im JSON. Fusszeile mit Werkzeug, Version, Regelstand und Quelle (FOOTER=1 Vorgabe,
-#                    FOOTER=0 schaltet ab), source_url im JSON.
-#   17.30 2026-10-23 CTX697263 (PHP2Shell, CVE-2026-109618/109619 im Management-Portal): vuln63 in RESULT; Block 2 zeigt
-#                    die Management-Adressen (NSIP, SNIPs mit mgmtAccess) und ob die von Citrix empfohlenen DENY-ACLs auf
-#                    Port 80/443 existieren (MGMT_ACL_RE); Block 4b prueft PHP-Speicher- und Fatal-Muster im Webserver-
-#                    Fehlerlog auch im admin_ui (HTTPERR_PHP_ANOMALY_RE, Schwelle PHP_ANOMALY_MIN): INFO auf gefixtem Build,
-#                    Gelb auf verwundbarem, Rot mit neuer PHP-Datei im Fenster. Heuristik, keine Signatur.
-#   17.29 2026-10-21 AAA: Schlaefer (Fehlversuche an AAA_SLEEPER_DAYS Tagen im Fenster oder laut kumulierter Liste,
-#                    oder Spanne von AAA_SLEEPER_DAYS Tagen, mehrere Konten, nie Maschinen-Takt) als eigener Befund, Adressliste aaa_sleeper; Anmeldefehler von
-#                    eigenen Adressen (ns.conf, RFC 1918, MGMT_NET_RE) als eigener Befund mit ns.conf-Objekt, nie in
-#                    Adresslisten. Reihenfolge: Treffer, Brute Force, Schlaefer, Spraying, intern.
-#   17.28 2026-10-21 Kumulierte Adressliste ohne Summe: anzahl_zuletzt, zuletzt_fenster_h, anzahl_max, max_fenster_h
-#                    (die Summe zaehlte dieselben Logzeilen je Lauf erneut). Spraying: Adressen aus /24-Netzen mit
-#                    mindestens zwei Maschinen gelten als "Angriff (Netz)"; ein Konto mit kurzem Burst wird als
-#                    moeglicher Client mit altem gespeichertem Passwort benannt.
-#   17.27 2026-10-21 Kumulierte Adressliste zaehlt Tage statt Laeufe (ein Tag mit zehn Laeufen zaehlt einmal); Spalte
-#                    "tage", zuerst/zuletzt als Datum des Laufs. Bestehende Datei: laeufe wird als tage uebernommen.
-#   17.26 2026-10-21 Brute Force auf einzelne Konten als eigener Befund (AAA_BF_MIN Fehlversuche auf ein Konto oder
-#                    AAA_RATE/min auf ein Konto, Erfolg danach von jeder Adresse = Rot); Spraying-Befund mit Reihenfolge
-#                    unklar, dann Maschinen, Nutzer als Zahl; Howto Lockout (set aaa parameter -maxloginAttempts).
-#   17.25 2026-10-21 Gateway-Anmeldefehler je Adresse mit Takt, Konten, Zeitraum und "Erfolg danach" (AAA_OK_RE, Fenster
-#                    AAA_OK_WIN=5 min, gleiches Konto und Adresse); Bewertung Mensch/Maschine aus Takt und Erfolg; Erfolg
-#                    nach Fehlserie einer Maschinen-Adresse = Rot (Treffer). Listen auf 15 Zeilen, Netze oben, angegriffene
-#                    Konten; Kontonamen in der anon-Fassung maskiert. Regelstand 2026-10-21d.
-#   17.24 2026-10-21 Injection-Quelle bei Responder-Zeilen aus der Zeile selbst ("from IP", Client_ip, CLIENT.IP.SRC),
-#                    keine Access-Log-Korrelation mehr fuer Responder-Zeilen (Lab: falscher Kandidat); Hinweis "identisch
-#                    mit dem Download-Host". Anonymisierung: Host-Header-Werte (Hostname:, Host:) aus Responder-Zeilen,
-#                    sofern kein Angreiferwert. Scriptordner absolut aufgeloest (Zuordnungstabelle immer am selben Ort).
-#   17.23 2026-10-21 Validierung (externes Review): Kernvariablen der Regeldatei zur Laufzeit geprueft (Exit 3);
-#                    coverage=full|partial in RESULT, fehlende oder unlesbare Logfamilien machen das Verdict nicht OK;
-#                    Responder-Korrelation nur Requests mit Status 4xx und als Kandidat benannt (injection_source_candidate);
-#                    Domain-Indikatoren mit Grenzen und ohne Gross-/Kleinschreibung; Webshell-Pfad mit Status 200 im
-#                    Access-Log = Rot.
-#   17.22 2026-10-21 Quellen je /24 zusammengefasst (Sondierung, Dropper); Requests ohne Quelle beziffert; Injection-
-#                    Quelle auch bei Responder-Zeilen (jeder Request zur Versuchssekunde); LINE_MAX statt fester 200
-#                    Zeichen (Vorgabe 400, 0 = ungekuerzt); Log-Zaehlung der Anmeldungen ohne #nsinternal#; Gateway-
-#                    Anmeldefehler (AAA_FAIL_RE, Schwellen AAA_FAIL_IP/AAA_FAIL_USERS); Upgrade-Datum aus nsinstall.log
-#                    als Grenze fuer "seit Upgrade geaendert". Regelstand 2026-10-21c.
-#   17.21 2026-10-21 Webserver-Fehlerlog in zwei Pruefungen: Interpreter-Fehler (HTTPERR_EXEC_RE, Rot ausserhalb
-#                    admin_ui) und Sondierung von Webshell-Namen (HTTPERR_PROBE_RE plus Dateinamen aus PAYLOAD_PATHS,
-#                    Gelb, Quellen aus dem Access-Log, Sperrliste, Adressliste webshell_probe, PROBE_LEVEL=info in der
-#                    Config); Client ausserhalb 127.0.0.x im Fehlerlog = Gelb "direkt angesprochen". Apache-Datumsformat
-#                    in der Datumsroutine. #nsinternal# aus den Anmeldungen. "nicht geprueft" mit genauem Grund;
-#                    Mindest-Regelstand RULES_MIN, Hinweis bei aelterer Regeldatei.
-#   17.20 2026-10-21 "Log:" zaehlt je Datei die tatsaechlich gefundenen Zeilen (nicht die Rohmuster; notice.log lieferte
-#                    Hunderte harmlose Treffer). INFO "nicht geprueft", wenn eine Logfamilie im Fenster fehlt; Kopfzeile
-#                    nennt die gelesenen Logfamilien mit Dateizahl.
-#   17.19 2026-10-21 Zeile "Log:" je Befund (Datei und Trefferzahl). Neue Logs: httperror.log und httperror-vpn.log
-#                    (HTTPERR_RE, PHP-Fehler ausserhalb Stock), httpaccess.log der Management-Ebene (MGMT_PATH_RE, Zugriffe
-#                    von aussen, MGMT_NET_RE in der Config), auth.log (AUTH_LOGIN_RE, AUTH_FAIL_RE: Logins von aussen,
-#                    Backdoor-Konten, Brute Force), /var/log/cron (letzter Lauf fremder Cron-Zeilen). Regelstand 2026-10-21.
-#   17.18 2026-10-21 Adressen in den Befundbloecken ohne [.]-Maskierung (Betreiberwunsch; hxxp in Logzeilen bleibt);
-#                    "Wann" der Web-Dateien aus den erfassten Aenderungszeiten statt neuem stat.
-#   17.17 2026-10-21 Befundbloecke mit festen Beschriftungen (Wann, Ergebnis, Download-Host/Adresse, Quelle, Zu tun) fuer
-#                    Injection, Dropper-Anfragen und Web-Dateien; je Download-Host Sperrliste, Regeldatei und Adressliste.
-#                    Vor RESULT die Adressen dieses Laufs mit Status gegenueber dem Bestand und Sperrliste.
-#   17.16 2026-10-21 Sperrliste im Format "adresse ; seit ; Bemerkung" (Tabs weiter erlaubt); Befundtext "Sperre ab DATUM";
-#                    Bemerkung nur im Original-Report ([Bemerkung: ...] wird in anon-Fassungen entfernt). Datumsroutine in
-#                    perl statt awk (BWK-awk kennt keine Intervalle {n,m}); nicht bestimmbares Beobachtungsdatum heisst
-#                    "Abdeckung nicht pruefbar", nie Gelb, nie Orange. Plattform-Lint 3 gegen Intervalle in awk.
-#   17.15 2026-10-21 Sperrliste: Zeilen ab zwei Feldern gueltig (wo als Freitext, seit optional = nur markiert),
-#                    uebergangene Zeilen mit Nummer gemeldet, Kopfzeile auch bei 0 gueltigen Zeilen. Fix: Kommentar-
-#                    reduktion der ns.conf-Anonymisierung loeschte die Kopfzeile der anon-Reports.
-#   17.14 2026-10-21 Fix Anonymisierung: Hostname blieb in Dateinamen und zusammengesetzten Zeichenketten stehen
-#                    (Wortgrenze schloss Unterstrich aus); Hostnamen werden jetzt auch dort und in einem Nachlauf
-#                    ueberall ersetzt.
-#   17.13 2026-10-21 Sperrliste des Betreibers ns_quickcheck.blocked_ips (Adresse oder Netz, wo, seit, Ticket, Kommentar) plus
-#                    ACLs der Appliance: Befunde zu gesperrten Adressen vor dem Sperrdatum werden ORANGE "abgedeckt" statt
-#                    Rot; Requests nach dem Sperrdatum sind GELB "Sperre greift nicht"; aktive Verbindungen bleiben Rot.
-#                    Adresslisten mit Spalte gesperrt, RESULT orange= und blocked_seen=, JSON-Liste orange.
-#   17.12 2026-10-21 Anonymisierung fuer ns.conf: Geheimnisse hinter -encrypted und Secret-Parametern werden *** (ohne
-#                    Tabelle), FQDNs aus add server und Monitoren, Zertifikatsdateien, DN-Komponenten aus bindDn/ldapBase,
-#                    Kommentarzeilen reduziert; Kopfzeile nennt Anzahl maskierter Geheimnisse.
-#   17.11 2026-10-21 Detaillisten vollstaendig in Terminal und Report (DETAIL_MAX in der Config, Vorgabe 0 = alles).
-#                    Dropper-Block: mehr als zwei Paketnamen von einer Adresse oder Query-String mit Kommandozeichen hinter
-#                    dem Paketnamen = Rot "Dropper-Suche, kein Client" (Lab-Befund 21.10.).
-#   17.10 2026-10-21 Fix: BSD-sed kennt \t in der Ersetzung nicht; kumulierte Adressliste blieb auf der Appliance leer und
-#                    "Verwundbar"-Zeilen fehlten im JSON. Umgestellt auf awk und printf; Plattform-Lint lehnt \t in sed ab.
-#   17.9 2026-10-21  Optionen mit Wert brechen ohne Wert mit Exit 3 ab (vorher stiller Normallauf). Kumulierte Adressliste je Appliance: ns_quickcheck_observed_ips.tsv im Reportverzeichnis, je Lauf
-#                    fortgeschrieben (Anzahl gesamt, Laeufe, zuerst/zuletzt gesehen); Terminalzeile nennt neue Adressen
-#                    gegenueber dem Bestand. Keine Loeschung durch REPORT_KEEP_DAYS.
-#   17.8 2026-10-21  Custom-Datei darf CVE-Zeilen tragen (Block : <<'CVE' ... CVE, Format wie CVE_TABLE). Sie werden
-#                    zusaetzlich bewertet, nicht ersetzend: identische Zeilen einmal, abweichende Zeilen beide, das
-#                    strengere Ergebnis zaehlt. RESULT: cve_custom, cve_conflict. Zaehler nennt Custom-Anteil.
-#   17.7 2026-10-20  Erklaertexte fuer Betreiber ohne Vorwissen: je Befund "Was passiert ist", "Zu tun", "Unkritisch wenn"
-#                    als Detailzeilen (Injection auf gefixtem Build, Download-Host, fehlende Quell-IP, Dropper-Anfragen,
-#                    Web-Dateien, httpd.conf, nsaaad, Verdict INVESTIGATE). Kopfzeilen der Befunde unveraendert.
-#   17.6 2026-10-20  Adressliste je Lauf: ns_quickcheck_<host>_<zeit>_ips.tsv (kategorie, adresse, anzahl, quelle der
-#                    Beobachtung) fuer Firewall-Blocklisten; Kategorien payload_download_host, injection_source,
-#                    dropper_requester, outbound_hit. Eigene Adressen und RFC-1918 werden nicht aufgenommen. Hinweis
-#                    auf Fehlalarmrisiko (NAT, CDN, WARP) im Dateikopf; im JSON als observed_ips.
-#   17.5 2026-10-20  Verdict-Vokabular: OK, UPDATE (Build offen oder EoL), INVESTIGATE (Build gefixt, aber Spuren, ISN
-#                    offen oder Gelb), FORENSICS_FIRST; ersetzt PATCH_NOW und PATCH_PLANNED. JSON: je Befund text plus
-#                    details, mitigation_hits statt hits. OUTRE (eigene Hosts) mit Grenzen wie IP-Indikatoren.
-#   17.4 2026-10-20  Fix: EOL_RELEASES wurde nie ausgewertet (EOL blieb 0); 12.1 und 13.0 erschienen gelb "Train nicht in
-#                    der Regeldatei" statt rot End-of-Life. Jetzt REL gegen EOL_RELEASES geprueft. Fixture eol (12.1-65.25).
-#   17.3 2026-10-20  Fix: Arbeitsverzeichnis $BASE_DIR/tmp (Vorgabe, konfigurierbar WORK_BASE, Rueckfall /var/tmp) statt /tmp (auf NetScaler liegt /tmp auf dem kleinen Root-
-#                    Dateisystem; --compare entpackte das Snapshot-Set dorthin, "/: write failed, filesystem is full").
-#                    Platzpruefung vor dem Entpacken, Meldung nennt den Grund. Betraf jede Version seit --compare (9.0).
-#   17.2 2026-10-20  Terminal zeigt alles, was in den Report geht (bisher --full); --brief liefert die Kurzfassung ohne
-#                    Detailzeilen. INFO-Zeilen (Custom geladen, inaktive Zeilen, Whitelist, Ziel-Build, Boot, Partitionen, AAA-Sessions,
-#                    Simple ACLs) in jedem Modus im Terminal, nicht nur mit --no-out oder --full. Anonymisierung erweitert: Objektnamen aus ns.conf (vServer, Policies, Actions, Profile, Server, Service-
-#                    gruppen, Zertifikate, Themes) und Theme-Verzeichnisse ausserhalb der Stock-Themes werden ersetzt; Lab-
-#                    Lauf 20.10. zeigte Betreibernamen in Theme-Pfaden und Policy-Namen der Responder-Zeilen.
-#   17.1 2026-10-20  Anonymisierter Report je Lauf (ns_quickcheck_<ersatzhost>_<zeit>_anon.txt/.json, Dateiname ohne Hostnamen) nach Zuordnungstabelle ns_quickcheck.anon.map
-#                    (interne Adressen, Hostnamen, System-User, Auth-Server und Domains aus ns.conf; Angreifer-Werte,
-#                    Hashes, Pfade bleiben); Option --anon <datei> fuer beliebige Logauszuege; custom= und
-#                    custom_sha256 in RESULT/JSON; Quelle (Erstautor, Datum) beim Treffer auf Payload-Pfad.
-#   17.0 2026-10-20  Fix: SAML-abhaengige CVE (z. B. CVE-2026-107406) setzte VULN9 nicht, weil die OPEN-Zeile die Bedingung
-#                    ohne "conf:"-Praefix traegt; jetzt in der CVE-Schleife gesetzt (Bedingung enthaelt saml, Build
-#                    ungefixt). Fix: IP-Indikatoren mit Grenzen, kein Teilstring-Treffer (1a.b.c.d5). IOC-Listen
-#                    dedupliziert. Befunde aus dem Collector-Chat 20.10.
-#   16.0 2026-10-19  Regeldatei Format 2: Indikatoren (ip, dom, hash, path) als Zeilen mit Herkunft (Quelle, Datum, Klasse,
-#                    Fundstelle) im Abschnitt IOC; das Script baut ATTACKER_IP_RE, ATTACKER_DOM_RE, PAYLOAD_HASHES und
-#                    PAYLOAD_PATHS beim Laden. Zeilen mit PRUEFEN oder ENTFERNEN in der Fundstelle sind inaktiv und
-#                    werden gezaehlt. Format 1 wird weiter gelesen. Zusaetzlich wird ns_quickcheck.rules.custom
-#                    (Betreiberdatei, gleicher Aufbau) additiv geladen, wenn sie neben der Regeldatei liegt. Anlass: Herkunft je Wert, siehe Changelog 2026-10-19.
-#   15.1 2026-10-19  httpd.conf-mtime abseits der Boot-Zeit ist nur noch ROT, wenn der Inhalt einen Befund hat (Alias in
-#                    Gateway-Pfade, PHP-Handler/-Flags). Sonst GELB mit Hinweis auf Installation/Upgrade (installns schreibt
-#                    httpd.conf; Datei wird nicht bei jedem Boot neu erzeugt). Fehlalarm auf frischer 14.1-73.46 am 19.10.
-#   15.0 2026-10-14  Fix: Ausgabefunktion bei Hash-Treffer (ok -> grn), seit 12.0, erst mit Stock-Hash auf 14.1-73.46 sichtbar.
-#                    14.0 validiert auf 14.1-73.46 online und offline.
-#   14.0 2026-10-14  SUSPECT_PROC_RE mit dreistufiger Parent-Bewertung (SUSPECT_PROC_PARENT_OK_RE = Info, cron = gelb,
-#                    sonst rot) und Kindprozess-Pruefung (SUSPECT_PROC_CHILD_RE unter dem Monitor-Script = rot). Befund Lab
-#                    14.1-73.46: Aufruf durch Daemon monuploadd, nicht Cron. 13.0 validiert auf 14.1-73.46 online und offline.
-#   13.0 2026-10-14  Absturz der NetScaler-sh (SIGSEGV) in Block 5 behoben: Klammergruppe { if ...; } innerhalb einer
-#                    Pipeline in $( ) bei der System-User-Pruefung (seit 10.0, nur offline auf Linux gelaufen).
-#                    Ersatz: grep -vxF mit Default. Regel: keine Klammergruppe innerhalb einer Kommandosubstitution.
-#                    Dieselbe Form im mktemp-Fallback (seit 1.0, nie ausgefuehrt) vorsorglich ersetzt.
-#   12.0 2026-10-14  CISA-SIGMA-Stand (Regeldatei 2026-10-14): SUSPECT_PROC_RE prueft die Prozessliste mit Parent
-#                    (cron = gelb mit Hinweis, sonst rot); DROPPER_PATH_RE zaehlt Requests je Quell-IP in httpaccess
-#                    (gelb, rot bei Quell-IP mit Injection-Zeile); STOCK_HASH_FILES gibt SHA-256 von Systemdateien aus,
-#                    STOCK_FILE_HASHES bewertet, wenn gefuellt. Unbekannte Variablen bleiben wie bisher ignoriert.
-#   11.0 2026-10-13  --testlog <datei|verzeichnis>: prueft die Log-Muster der Regeldatei gegen Testlogs (docs/testlogs/)
-#                    und vergleicht mit expected.txt (<datei>:<pruefung>:<mindestanzahl>, '*' = alle Pruefungen,
-#                    Mindestanzahl 0 = darf nicht treffen). PASS/FAIL je Erwartung, Exit 0/1. Liest keine Appliance,
-#                    keine Config, keine Whitelist. Pflichtschritt bei jeder Regelaenderung.
-#   10.0 2026-10-08  Befunde aus der ersten Kundenabnahme: Hex-Blobs (Passwort-Hashes) im Diff ns.conf.0
-#                    maskiert; CLI_USER aus der Config gilt automatisch als Service-User (keine gelbe Zeile,
-#                    Anlage im ns.conf.0-Diff als Info statt Rot); Whitelist-Typ "mitigation:" ergaenzt
-#                    MITIGATION_RULE_RE um betreibereigene Policy-Muster; --ki-bundle entfernt Zeilen mit
-#                    CLI_USER; "Vergleich gegen Snapshot" immer auf dem Bildschirm; --compare cron waehlt
-#                    das juengste Set mit status=complete. Regeldatei 2026-10-08e ohne Betreibernamen.
-#   9.0  2026-10-08  Lizenz- und Urheberheader (Apache-2.0, ceterion AG, Jens Miltenberger), Disclaimer.
-#                    Keine funktionale Aenderung gegenueber 8.0.
-#   8.0  2026-10-08  Alias-Pruefung: Ziel in Anfuehrungszeichen (Stock: Alias /logon/ "/var/netscaler/logon/")
-#                    wurde nicht als Stock-Wurzel erkannt; Anfuehrungszeichen werden vor dem Vergleich entfernt.
-#   7.0  2026-10-08  httpd.conf-Alias-Pruefung nach Ziel statt nach Pfad: ein Alias in Gateway-Pfade ist
-#                    nur dann ein Befund, wenn sein Ziel ausserhalb von STOCK_ALIAS_ROOTS (Regeldatei
-#                    2026-10-08d) liegt. 14.1-Stock hat elf Aliase auf /var/ns_gui und /netscaler/portal.
-#   6.0  2026-10-08  Fehlalarme aus dem ersten vollstaendigen Online-Lauf (Lab 14.1-73.41) beseitigt:
-#                    httpd.conf-Pruefung nur noch Aliase in Gateway-Pfade und PHP-Flags in
-#                    Directory-Bloecken fuer logon/vpn/epa (AddType php ist Stock); Interpreter-
-#                    Listener auf Loopback gegen KNOWN_LISTENER_RE, bekannt = kein Befund, unbekannt
-#                    auf Loopback = Gelb, auf anderen Adressen = Rot; Burst-Regel fuer Web-Dateien
-#                    seit Boot (alle innerhalb 30 s = Rewrite, Info statt Gelb); --compare Listener
-#                    beidseitig normalisiert; "Keine Mitigation-Policy" immer auf dem Bildschirm.
-#                    Regeldatei 2026-10-08c: ADMIN_CMD_RE um sh_command= und nsprofmon_mgmt.pl,
-#                    KNOWN_LISTENER_RE neu.
-#   5.0  2026-10-08  Fix Segfault von /bin/sh in Block 3 (bestand in V4 fort): Klammergruppen
-#                    "$( { ...; } | ... )" durch temporaere Dateien ersetzt (vier Stellen). Aelteres
-#                    FreeBSD-sh auf NetScaler 14.1 stuerzt bei dieser Konstruktion ab.
-#   4.0  2026-10-08  Fix Segfault von /bin/sh im Online-Lauf mit Reportdatei (Block 3): Ausgabe ohne
-#                    Perl-Pipe je Zeile (Farben nur fuer den Bildschirm, Datei bekommt Klartext),
-#                    Schleifen ueber temporaere Dateien statt Pipelines. Hit-Counter aus
-#                    "show responder policy <name>" (stat kuerzt Namen und ignoriert den Parameter).
-#                    --ki-bundle: Block 1 (Regeldatei) nicht mehr anonymisiert (zerstoerte CVE_TABLE),
-#                    IPv6-Muster nur mit :: oder Hex-Buchstaben, Benutzer-Muster praeziser.
-#                    Build-Zeile von Block 1 immer auf dem Bildschirm. Lab 14.1 vom 2026-10-08.
-#   3.0  2026-10-08  CVE-Tabelle in der Regeldatei (CVE_TABLE: Bulletin|CVE|Train|Fix|Bedingung|Text) ersetzt
-#                    die festen Slots und Bulletin-Namen in Block 1/2 (FIX_* bleiben als Fallback);
-#                    Diff ns.conf gegen ns.conf.0 auf User, Policies, Auth, EPA; Hit-Counter-Deltas
-#                    gegen den letzten Quickcheck-JSON; script_sha256 und rules_sha256 in RESULT/JSON;
-#                    --ki-bundle erzeugt anonymisiertes Material fuer die KI-gestuetzte Regelpflege
-#                    mit Selbstpruefung.
-#   2.0  2026-10-07  Config-Datei mit Schichtung ueber ns_snapshot.conf; Report standardmaessig
-#                    als Datei in REPORT_DIR plus JSON, Bildschirm nur Befunde (--full fuer alles);
-#                    CLI-Ebene per nscli (Hit-Counter, Deny-List, Simple ACL, AAA-Sessions,
-#                    Diff laufende/gespeicherte Config mit Snapshot-V5-Normalisierung);
-#                    Zeitzonen-Abgleich bei der Quell-IP-Korrelation; Kunden-Whitelist;
-#                    ausgehende Verbindungen gegen Payload-Hosts; --compare gegen Snapshot;
-#                    HA-Peer- und save-ns-config-Hinweis im Verdict; Bootfile-Vergleich ohne .gz;
-#                    rc=1 bei stat auf fehlende Objekte als Info; ALLOWED_SYSTEM_USERS.
-#   1.0  2026-10-06  Erstfassung
+# Changelog: eine Zeile je Version; Details, Hashes und Teststatus in docs/releases/v<version>.md (ab 17.29)
+#   18.16  2026-11-30 Adresslisten mit Kontozahlen je AAA-Adresse (konten, konten_ok, fehl_ohne_konto; kumuliert konten_max) docs/releases/v18.16.md
+#   18.15  2026-11-29 Regelstand 2026-11-29 (Quellkommentar RELEASED_14_1), Doku-Nachzug, Namens- und Changelog-Lints docs/releases/v18.15.md
+#   18.14  2026-11-27 Regelstand 2026-11-27 (CVE-IDs CTX697305 korrigiert, CVE_ALIAS), kurze Hostnamen im Anonymisierer, Changelog als Einzeiler docs/releases/v18.14.md
+#   18.13  2026-11-25 nscli meldet sich mit dem Service-Konto an (CLI_TARGET, whoami) statt per %% als interner Benutzer docs/releases/v18.13.md
+#   18.12  2026-11-13 Loopback keine SSH-Brute-Force-Quelle, Core-Verzeichnisse nach Inhalt datiert, Verdict-Ziel aus RELEASED_* docs/releases/v18.12.md
+#   18.11  2026-11-13 Ein JSON-Objekt je offener CVE, Boot-Toleranz fuer Core-Verzeichnisse, Regelstand 2026-11-13 (Review) docs/releases/v18.11.md
+#   18.10  2026-11-13 Fensterfilter der Absturzpruefung auf FreeBSD (awk ohne {n}), Codes je CVE, RELEASED_<train>, Regelstand 2026-11-12b docs/releases/v18.10.md
+#   18.9   2026-11-12 Regelstand 2026-11-12 (CTX697305, 28 CVEs), Fixtures auf 14.1-73.57, QC_NOW in der Dateiauswahl docs/releases/v18.9.md
+#   18.8   2026-11-06 Absturz-Ereignisse vor dem Fensterbeginn verworfen, Reichweite des Logbestands aus erster lesbarer Zeile, QC_NOW docs/releases/v18.8.md
+#   18.7   2026-11-06 Windows-Zeilenenden in Betreiberdateien beim Einlesen entfernt, Fehlermeldungen vor dem Katalog lesbar docs/releases/v18.7.md
+#   18.6   2026-11-06 Profilmarken je Teilpruefung in Block 4, Anonymisierer tokenbasiert, Sequenz- und Laufzeit-Pruefungen docs/releases/v18.6.md
+#   18.5   2026-11-05 Anonymisierer ein Muster je Klasse, ANON_ACCOUNTS=0, QC_PROFILE mit Start/Ende/Dauer, Config-Vorlage zweisprachig docs/releases/v18.5.md
+#   18.4   2026-11-05 msg(): Endlosschleife bei Werten mit %<ziffer> behoben (Ersetzung von links nach rechts), Lint msg-percent docs/releases/v18.4.md
+#   18.3   2026-11-05 Logcache (ns.log-Familie und messages einmal entpackt), CSP-Block in einem Durchlauf, QC_PROFILE docs/releases/v18.3.md
+#   18.2   2026-11-05 CSP-Grundlast-INFO, CSP_SCAN_LEVEL, Firewall-Suche im CSP-Befund, Versionsregel mit eingefrorenen Notes docs/releases/v18.2.md
+#   18.1   2026-11-05 AAA_OK_RE-Korrektur, Sammeladressen, Empfehlung je Adresse, nFactor, Kontendateien, Vergleich mit letztem Lauf, Shell-Block docs/releases/v18.1.md
+#   18.1   2026-11-05 AAA_OK_RE-Korrektur, Sammeladressen, Empfehlung je Adresse, nFactor, Kontendateien, Vergleich mit letztem Lauf, Shell-Block docs/releases/v18.1.md
+#   18.1   2026-11-05 AAA_OK_RE-Korrektur, Sammeladressen, Empfehlung je Adresse, nFactor, Kontendateien, Vergleich mit letztem Lauf, Shell-Block docs/releases/v18.1.md
+#   18.1   2026-11-05 AAA_OK_RE-Korrektur, Sammeladressen, Empfehlung je Adresse, nFactor, Kontendateien, Vergleich mit letztem Lauf, Shell-Block docs/releases/v18.1.md
+#   18.1   2026-11-05 AAA_OK_RE-Korrektur, Sammeladressen, Empfehlung je Adresse, nFactor, Kontendateien, Vergleich mit letztem Lauf, Shell-Block docs/releases/v18.1.md
+#   18.1   2026-11-05 AAA_OK_RE-Korrektur, Sammeladressen, Empfehlung je Adresse, nFactor, Kontendateien, Vergleich mit letztem Lauf, Shell-Block docs/releases/v18.1.md
+#   18.1   2026-11-05 AAA_OK_RE-Korrektur, Sammeladressen, Empfehlung je Adresse, nFactor, Kontendateien, Vergleich mit letztem Lauf, Shell-Block docs/releases/v18.1.md
+#   18.1   2026-11-05 AAA_OK_RE-Korrektur, Sammeladressen, Empfehlung je Adresse, nFactor, Kontendateien, Vergleich mit letztem Lauf, Shell-Block docs/releases/v18.1.md
+#   18.1   2026-11-05 AAA_OK_RE-Korrektur, Sammeladressen, Empfehlung je Adresse, nFactor, Kontendateien, Vergleich mit letztem Lauf, Shell-Block docs/releases/v18.1.md
+#   18.1   2026-11-05 AAA_OK_RE-Korrektur, Sammeladressen, Empfehlung je Adresse, nFactor, Kontendateien, Vergleich mit letztem Lauf, Shell-Block docs/releases/v18.1.md
+#   18.1   2026-11-05 AAA_OK_RE-Korrektur, Sammeladressen, Empfehlung je Adresse, nFactor, Kontendateien, Vergleich mit letztem Lauf, Shell-Block docs/releases/v18.1.md
+#   18.1   2026-11-05 AAA_OK_RE-Korrektur, Sammeladressen, Empfehlung je Adresse, nFactor, Kontendateien, Vergleich mit letztem Lauf, Shell-Block docs/releases/v18.1.md
+#   18.1   2026-11-04 AAA_OK_RE-Korrektur, Sammeladressen, Empfehlung je Adresse, nFactor, Kontendateien, Vergleich mit letztem Lauf, Shell-Block docs/releases/v18.1.md
+#   18.0   2026-10-30 Nachrichtenkatalog msg.de/msg.en mit --lang, Finding-Codes im JSON, Vertrauensliste mit Ablaufdatum docs/releases/v18.0.md
+#   17.44  2026-10-30 Vier Fehler aus der Katalog-Durchsicht: Sperrdatum in der Injection-Quellenliste doppelt docs/releases/v17.44.md
+#   17.43  2026-10-28 Boot-Cores (INFO) zaehlen nicht mehr als Core-Beleg docs/releases/v17.43.md
+#   17.42  2026-10-28 Cores: komprimierte Dateien (<proc>-<pid>.gz) werden dem Ereignis zugeordnet statt als docs/releases/v17.42.md
+#   17.41  2026-10-28 Abstuerze, Linie "lieber mehr": jedes Ereignis mindestens Gelb docs/releases/v17.41.md
+#   17.40  2026-10-28 Prozessabstuerze: Zeilen des Pitboss-Prozesses selbst ("proc <name> (<pid>) SIGNALED" / docs/releases/v17.40.md
+#   17.39  2026-10-28 Prozessabstuerze: Restart-Zaehler je Ereignis (aus der folgenden "New pid"-Zeile) statt docs/releases/v17.39.md
+#   17.38  2026-10-28 Verdict nennt die offenen CVEs und Bulletins mit Ziel-Build (bisher fest CTX697096 und docs/releases/v17.38.md
+#   17.37  2026-10-28 CVE-Tabelle: Fix-Build "pending" = Hersteller hat noch keinen Fix-Build veroeffentlicht docs/releases/v17.37.md
+#   17.36  2026-10-27 Zeitstempel je Web-Datei ueber perl statt awk-strftime (BWK-awk kennt strftime nicht, die docs/releases/v17.36.md
+#   17.35  2026-10-27 --pin-all <pfad>: Pin-Zeilen fuer alle Dateien unter dem Pfad (nicht nur Code), fuer die docs/releases/v17.35.md
+#   17.34  2026-10-27 Whitelist mit drei Regelformen: Verzeichnis (endet mit /; deckt nie Code ab), Datei docs/releases/v17.34.md
+#   17.33  2026-10-27 Anonymisierer: Konten unter 3 Zeichen und reservierte Woerter (OK, INFO, WARN, GELB, ROT docs/releases/v17.33.md
+#   17.32  2026-10-27 Anonymisierte Adresslisten (_ips_anon.tsv je Lauf, ns_quickcheck_observed_ips_anon.tsv docs/releases/v17.32.md
+#   17.31  2026-10-27 Vertrauensliste ns_quickcheck.trusted_ips (adresse ; bis ; Bemerkung) oder --trusted docs/releases/v17.31.md
+#   17.30  2026-10-23 CTX697263 (PHP2Shell, CVE-2026-109618/109619 im Management-Portal): vuln63 in RESULT docs/releases/v17.30.md
+#   17.29  2026-10-21 AAA: Schlaefer (Fehlversuche an AAA_SLEEPER_DAYS Tagen im Fenster oder laut kumulierter docs/releases/v17.29.md
+#   17.28  2026-10-21 Kumulierte Adressliste ohne Summe: anzahl_zuletzt, zuletzt_fenster_h, anzahl_max
+#   17.27  2026-10-21 Kumulierte Adressliste zaehlt Tage statt Laeufe (ein Tag mit zehn Laeufen zaehlt einmal)
+#   17.26  2026-10-21 Brute Force auf einzelne Konten als eigener Befund (AAA_BF_MIN Fehlversuche auf ein Konto
+#   17.25  2026-10-21 Gateway-Anmeldefehler je Adresse mit Takt, Konten, Zeitraum und "Erfolg danach"
+#   17.24  2026-10-21 Injection-Quelle bei Responder-Zeilen aus der Zeile selbst ("from IP", Client_ip
+#   17.23  2026-10-21 Validierung (externes Review): Kernvariablen der Regeldatei zur Laufzeit geprueft (Exit 3)
+#   17.22  2026-10-21 Quellen je /24 zusammengefasst (Sondierung, Dropper)
+#   17.21  2026-10-21 Webserver-Fehlerlog in zwei Pruefungen: Interpreter-Fehler (HTTPERR_EXEC_RE, Rot
+#   17.20  2026-10-21 "Log:" zaehlt je Datei die tatsaechlich gefundenen Zeilen (nicht die Rohmuster
+#   17.19  2026-10-21 Zeile "Log:" je Befund (Datei und Trefferzahl)
+#   17.18  2026-10-21 Adressen in den Befundbloecken ohne [.]-Maskierung (Betreiberwunsch
+#   17.17  2026-10-21 Befundbloecke mit festen Beschriftungen (Wann, Ergebnis, Download-Host/Adresse, Quelle
+#   17.16  2026-10-21 Sperrliste im Format "adresse ; seit ; Bemerkung" (Tabs weiter erlaubt)
+#   17.15  2026-10-21 Sperrliste: Zeilen ab zwei Feldern gueltig (wo als Freitext, seit optional = nur
+#   17.14  2026-10-21 Fix Anonymisierung: Hostname blieb in Dateinamen und zusammengesetzten Zeichenketten
+#   17.13  2026-10-21 Sperrliste des Betreibers ns_quickcheck.blocked_ips (Adresse oder Netz, wo, seit, Ticket
+#   17.12  2026-10-21 Anonymisierung fuer ns.conf: Geheimnisse hinter -encrypted und Secret-Parametern werden
+#   17.11  2026-10-21 Detaillisten vollstaendig in Terminal und Report (DETAIL_MAX in der Config, Vorgabe 0 =
+#   17.10  2026-10-21 Fix: BSD-sed kennt \t in der Ersetzung nicht
+#   17.9   2026-10-21 Optionen mit Wert brechen ohne Wert mit Exit 3 ab (vorher stiller Normallauf)
+#   17.8   2026-10-21 Custom-Datei darf CVE-Zeilen tragen (Block : <<'CVE' ... CVE, Format wie CVE_TABLE)
+#   17.7   2026-10-20 Erklaertexte fuer Betreiber ohne Vorwissen: je Befund "Was passiert ist", "Zu tun"
+#   17.6   2026-10-20 Adressliste je Lauf: ns_quickcheck_<host>_<zeit>_ips.tsv (kategorie, adresse, anzahl
+#   17.5   2026-10-20 Verdict-Vokabular: OK, UPDATE (Build offen oder EoL), INVESTIGATE (Build gefixt, aber
+#   17.4   2026-10-20 Fix: EOL_RELEASES wurde nie ausgewertet (EOL blieb 0)
+#   17.3   2026-10-20 Fix: Arbeitsverzeichnis $BASE_DIR/tmp (Vorgabe, konfigurierbar WORK_BASE, Rueckfall
+#   17.2   2026-10-20 Terminal zeigt alles, was in den Report geht (bisher --full)
+#   17.1   2026-10-20 Anonymisierter Report je Lauf (ns_quickcheck_<ersatzhost>_<zeit>_anon.txt/.json
+#   17.0   2026-10-20 Fix: SAML-abhaengige CVE (z
+#   16.0   2026-10-19 Regeldatei Format 2: Indikatoren (ip, dom, hash, path) als Zeilen mit Herkunft (Quelle
+#   15.1   2026-10-19 httpd.conf-mtime abseits der Boot-Zeit ist nur noch ROT, wenn der Inhalt einen Befund hat
+#   15.0   2026-10-14 Fix: Ausgabefunktion bei Hash-Treffer (ok -> grn), seit 12.0, erst mit Stock-Hash auf
+#   14.0   2026-10-14 SUSPECT_PROC_RE mit dreistufiger Parent-Bewertung (SUSPECT_PROC_PARENT_OK_RE = Info, cron
+#   13.0   2026-10-14 Absturz der NetScaler-sh (SIGSEGV) in Block 5 behoben: Klammergruppe { if ...; }
+#   12.0   2026-10-14 CISA-SIGMA-Stand (Regeldatei 2026-10-14): SUSPECT_PROC_RE prueft die Prozessliste mit
+#   11.0   2026-10-13 --testlog <datei|verzeichnis>: prueft die Log-Muster der Regeldatei gegen Testlogs
+#   10.0   2026-10-08 Befunde aus der ersten Kundenabnahme: Hex-Blobs (Passwort-Hashes) im Diff ns.conf.0
+#   9.0    2026-10-08 Lizenz- und Urheberheader (Apache-2.0, ceterion AG, Jens Miltenberger), Disclaimer
+#   8.0    2026-10-08 Alias-Pruefung: Ziel in Anfuehrungszeichen (Stock: Alias /logon/ "/var/netscaler/logon/")
+#   7.0    2026-10-08 httpd.conf-Alias-Pruefung nach Ziel statt nach Pfad: ein Alias in Gateway-Pfade ist nur
+#   6.0    2026-10-08 Fehlalarme aus dem ersten vollstaendigen Online-Lauf (Lab 14.1-73.41) beseitigt
+#   5.0    2026-10-08 Fix Segfault von /bin/sh in Block 3 (bestand in V4 fort): Klammergruppen "$( { ...; } |
+#   4.0    2026-10-08 Fix Segfault von /bin/sh im Online-Lauf mit Reportdatei (Block 3): Ausgabe ohne Perl-Pipe
+#   3.0    2026-10-08 CVE-Tabelle in der Regeldatei (CVE_TABLE: Bulletin|CVE|Train|Fix|Bedingung|Text) ersetzt
+#   2.0    2026-10-07 Config-Datei mit Schichtung ueber ns_snapshot.conf
+#   1.0    2026-10-06 Erstfassung
 # =============================================================================
 
 PATH=/netscaler:/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin; export PATH
 LC_ALL=C; export LC_ALL
 umask 077
-VERSION="18.12"; RULES_MIN="2026-10-23"   # aeltere Regeldateien laufen, aber Pruefungen ohne ihre Variablen entfallen
+VERSION="18.16"; RULES_MIN="2026-10-23"   # aeltere Regeldateien laufen, aber Pruefungen ohne ihre Variablen entfallen
 SELF="$0"; case "$SELF" in /*) ;; *) SELF="$(pwd)/$SELF" ;; esac
 SELFDIR=$(cd "$(dirname "$SELF")" 2>/dev/null && pwd || dirname "$SELF")
 BASE_DIR=/var/nssnapshot
@@ -457,6 +200,7 @@ WHITELIST_FILE=""; BLOCKED_FILE=""; TRUSTED_FILE=""; PIN_PATH=""; PIN_ALL=0; LAN
 CLI_USER=""
 CLI_SECRET_FILE="$BASE_DIR/ns_snapshot.secret"
 CLI_TIMEOUT=20
+CLI_TARGET=127.0.0.1    # Ziel der nscli-Anmeldung: 127.0.0.1 oder NSIP; mit "%%" liefe nscli als interner Benutzer ohne das Konto (18.13)
 ACCESS_LOG_MAX_MB=200
 # Notfall-msg() (18.7): vor dem Katalog-Laden den deutschen Katalog neben dem Script lesen, sonst Key plus Argumente
 msg() { _ek="$1"; shift; _et=$(grep "^$_ek	" "$(dirname "$0")/ns_quickcheck.msg.de" 2>/dev/null | head -1 | cut -f2-)
@@ -744,6 +488,7 @@ _tags=$(tr '\n' '|' < "$WORK/tags.txt" | sed 's/|$//'); _rest=$(printf '%s' "$AN
 [ -n "$_tags" ] && ANON_RESERVED="^(${_tags}|${_rest}"
 anon_add() { # art original
   [ -n "$2" ] || return 0
+  if [ "$1" = host ]; then [ "${#2}" -ge 4 ] || return 0; fi
   if [ "$1" = user ] || [ "$1" = mail ]; then
     [ "${#2}" -ge 3 ] || return 0                          # Konten unter 3 Zeichen (z. B. "-") nie maskieren: zu viele Treffer im Fliesstext
     echo "$2" | grep -qiE "$ANON_RESERVED" && return 0     # reservierte Woerter des Reports nie als Konto behandeln
@@ -772,6 +517,7 @@ anon_add_many() {
     open(my $o,">>",$mapf) or die;
     while (my $v=<STDIN>) { chomp $v; next if $v eq ""; next if $seen{$v}; $seen{$v}=1;
       if ($art eq "user" || $art eq "mail") { next if length($v) < 3; next if $res ne "" && $v =~ /$res/i }
+      if ($art eq "host") { next if length($v) < 4 }
       my $k=key($v); my $r;
       if (exists $bykey{$k}) { $r=$bykey{$k} }
       else { $n++;
@@ -832,12 +578,12 @@ anon_apply() { # infile outfile
       if ($k eq "user" || $k eq "mail") { next if length($o) < 3; next if $o =~ /$res/i }   # ungueltige Altlasten der Tabelle (17.33): nie ersetzen
       push @r,[$k,$o,$n] } close $m;
     @r = sort { length($b->[1]) <=> length($a->[1]) } @r; my $sec=0;
-    my (%map_ip,%map_host,%map_user,@a_ip,@a_host,@a_user);
+    my (%map_ip,%map_host,%map_user,@a_ip,@a_host,@a_host_long,@a_user);
     for my $e (@r) { my ($k,$o,$n)=@$e;
       if ($k eq "ip") { next if exists $map_ip{$o}; $map_ip{$o}=$n; push @a_ip, quotemeta($o) }
-      elsif ($k eq "host") { next if exists $map_host{lc $o}; $map_host{lc $o}=$n; push @a_host, quotemeta($o) }
+      elsif ($k eq "host") { next if length($o) < 4; next if exists $map_host{lc $o}; $map_host{lc $o}=$n; push @a_host, quotemeta($o); push @a_host_long, quotemeta($o) if $o =~ /\./ || length($o) >= 8 }
       else { next if exists $map_user{lc $o}; $map_user{lc $o}=$n; push @a_user, quotemeta($o) } }
-    my $re_host = @a_host ? join("|", @a_host) : "";
+    my $re_host = @a_host ? join("|", @a_host) : ""; my $re_host_long = @a_host_long ? join("|", @a_host_long) : "";
     # mapu: Token mit Punkten zuerst als Ganzes, sonst Teil vor dem ersten Punkt (Konto vor Domain-Suffix), sonst unveraendert
     sub mapu { my $t=shift; my $k=lc $t; return $map_user{$k} if exists $map_user{$k};
       if ($t =~ /^(.*?)([.]+)$/) { my ($h,$r)=($1,$2); return $map_user{lc $h}.$r if exists $map_user{lc $h} }        # Konto vor Satzende "user01."
@@ -860,7 +606,7 @@ anon_apply() { # infile outfile
       if ($re_host) { $l =~ s/(?<![A-Za-z0-9.-])($re_host)(?![A-Za-z0-9-])/$map_host{lc $1}/gi }   # Hostnamen auch in Dateinamen und vor Domain-Suffix
       if (%map_user) { $l =~ s/(?<![A-Za-z0-9._\x80-\xff-])([A-Za-z0-9._\x80-\xff-]+)/mapu($1)/ge }
       # Nachlauf: der Hostname darf nirgends stehen bleiben, auch nicht innerhalb anderer Zeichenketten
-      if ($re_host) { $l =~ s/($re_host)/$map_host{lc $1}/gi }
+      if ($re_host_long) { $l =~ s/($re_host_long)/$map_host{lc $1}/gi }   # 18.14: nur FQDNs oder lange Namen, sonst traefe ein kurzer Name jedes Vorkommen
       print $l }
     open(my $sf,">",$ENV{SECRETS}); print $sf $sec; close $sf' < "$1" > "$2" 2>/dev/null
   ANON_SECRETS=$(cat "$WORK/anon.secrets" 2>/dev/null)
@@ -951,8 +697,11 @@ JRED="$WORK/red.txt"; JYEL="$WORK/yel.txt"; JFIND="$WORK/findings.tsv"; JIPS="$W
 # ip_note <kategorie> <adresse> [anzahl] [quelle]: beobachtete fremde Adresse fuer die Adressliste; eigene und private Adressen nicht
 ip_note() { case "$2" in 10.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*|127.*|0.*|169.254.*) return ;; esac
   _ti=$(trusted_info "$2" 2>/dev/null)
-  if [ -n "$_ti" ]; then printf 'trusted_%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "${3:-1}" "${4:-} (trusted$( [ -n "${_ti#*|}" ] && echo "$(msg TRUST_UNTIL_FRAG "${_ti#*|}"): ${_ti%%|*})")" "$(blocked_info "$2")" >> "$JIPS"; trust_event "$2" "$1: ${3:-1} (${4:-})"
-  else printf '%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "${3:-1}" "${4:-}" "$(blocked_info "$2")" >> "$JIPS"; fi; }
+  if [ -n "$_ti" ]; then printf 'trusted_%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "${3:-1}" "${4:-} (trusted$( [ -n "${_ti#*|}" ] && echo "$(msg TRUST_UNTIL_FRAG "${_ti#*|}"): ${_ti%%|*})")" "$(blocked_info "$2")" "${5:-}" "${6:-}" "${7:-}" >> "$JIPS"; trust_event "$2" "$1: ${3:-1} (${4:-})"
+  else printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "${3:-1}" "${4:-}" "$(blocked_info "$2")" "${5:-}" "${6:-}" "${7:-}" >> "$JIPS"; fi; }
+# aaa_counts <ip>: "konten<TAB>konten_ok<TAB>fehl_ohne_konto" aus aaa_ip.txt (18.16); leer, wenn die Adresse dort fehlt
+aaa_counts() { awk -F'\t' -v ip="$1" '$1==ip { print $3 "\t" $13 "\t" $20; exit }' "$WORK/aaa_ip.txt" 2>/dev/null; }
+ip_note_aaa() { _ac=$(aaa_counts "$2"); ip_note "$1" "$2" "$3" "$4" "$(printf '%s' "$_ac" | cut -f1)" "$(printf '%s' "$_ac" | cut -f2)" "$(printf '%s' "$_ac" | cut -f3)"; }
 # Sperrliste des Betreibers: ns_quickcheck.blocked_ips neben dem Script oder --blocked <pfad> (adresse_oder_netz TAB wo TAB seit TAB ticket TAB kommentar); dazu ACLs der Appliance
 [ -n "$BLOCKED_FILE" ] || BLOCKED_FILE="$SELFDIR/ns_quickcheck.blocked_ips"; crlf_clean BLOCKED_FILE; BLOCKED_TAB="$WORK/blocked.tsv"; : > "$BLOCKED_TAB"
 if [ -r "$BLOCKED_FILE" ]; then
@@ -1056,20 +805,25 @@ CLI_MODE=none; CLI_REASON=""; CLI_PW=""
 detect_cli() {
   [ "$MODE" = online ] || { CLI_REASON="offline"; return; }
   [ "$DO_CLI" -eq 1 ] || { CLI_REASON="$(msg HDR_CLI_REASON_NO_CLI)"; return; }
-  if [ -x /netscaler/cli_script.sh ] && /netscaler/cli_script.sh "show ns version" 2>/dev/null | grep -qi 'NetScaler'; then CLI_MODE=script; return; fi
-  [ -n "$CLI_USER" ] || { CLI_REASON="$(msg HDR_CLI_REASON_NO_USER)"; return; }
+  if [ -z "$CLI_USER" ]; then
+    if [ -x /netscaler/cli_script.sh ] && /netscaler/cli_script.sh "show ns version" 2>/dev/null | grep -qi 'NetScaler'; then CLI_MODE=script; return; fi
+    CLI_REASON="$(msg HDR_CLI_REASON_NO_USER)"; return; fi
   [ -x /netscaler/nscli ] || { CLI_REASON="$(msg HDR_CLI_REASON_NO_NSCLI)"; return; }
   [ -f "$CLI_SECRET_FILE" ] || { CLI_REASON="$(msg HDR_CLI_REASON_NO_SECRET)"; return; }
   perl -e '@s=stat($ARGV[0]) or exit 1; exit(($s[4]==0 && !($s[2] & 077)) ? 0 : 1)' "$CLI_SECRET_FILE" || { CLI_REASON="$(msg HDR_CLI_REASON_SECRET_PERMS)"; return; }
   CLI_PW=$(head -n 1 "$CLI_SECRET_FILE" | tr -d '\r\n'); [ -n "$CLI_PW" ] || { CLI_REASON="$(msg HDR_CLI_REASON_SECRET_EMPTY)"; return; }
+  case "${CLI_TARGET:-}" in ""|*%*) CLI_REASON="$(msg HDR_CLI_REASON_TARGET)"; CLI_PW=""; return ;; esac
   CLI_MODE=nscli
+  # 18.13: angemeldetes Konto per whoami pruefen; ein anderer Name als CLI_USER laesst die CLI-Ebene aus und steht im Kopf
+  _who=$(cli "whoami" 2>/dev/null | grep -oE 'UserName: *"?[^" ]+' | sed 's/UserName: *"\{0,1\}//')
+  if [ "$_who" != "$CLI_USER" ]; then CLI_REASON="$(msg HDR_CLI_REASON_WHOAMI "${_who:-?}" "$CLI_USER")"; CLI_MODE=none; CLI_PW=""; return; fi
 }
 # cli <befehl>: Ausgabe auf stdout, mit Timeout; rc 0/1 vom Befehl, 124 bei Timeout
 cli() {
   _o="$WORK/cli.out"; _e="$WORK/cli.err"
   case "$CLI_MODE" in
     script) /netscaler/cli_script.sh "$1" > "$_o" 2> "$_e" & ;;
-    nscli)  /netscaler/nscli -s -U "%%:$CLI_USER:$CLI_PW" "$1" > "$_o" 2> "$_e" & ;;
+    nscli)  /netscaler/nscli -s -U "$CLI_TARGET:$CLI_USER:$CLI_PW" "$1" > "$_o" 2> "$_e" & ;;
     *) return 1 ;;
   esac
   _pid=$!; _w=0
@@ -1882,7 +1636,7 @@ fi
       # je Adresse: fail, konten, erster, letzter, max/min, erfolg-danach (gleiches Konto, innerhalb AAA_OK_WIN nach letztem Fehlversuch), Konten-Beispiele
       awk -F'\t' -v win="$(( ${AAA_OK_WIN:-5} * 60 ))" -v rate="${AAA_RATE:-10}" -v fip="${AAA_FAIL_IP:-5}" -v fus="${AAA_FAIL_USERS:-10}" -v sld="${AAA_SLEEPER_DAYS:-2}" -v sok="${AAA_SHARED_OK:-20}" -v sus="${AAA_SHARED_USERS:-10}" -v late="$(( ${AAA_OK_WIN_LATE:-1440} * 60 ))" '
         $2=="factor" { lastfac[$4]=$1; next }
-        $2=="fail" { f[$3]++; k=$3 SUBSEP $4; fk[k]++; if (($4 in lastfac) && $1-lastfac[$4] >= 0 && $1-lastfac[$4] <= 120) { fexp[$3]++; fexpk[k]++ } if (!(k in seen)) { seen[k]=1; users[$3]++; ul[$3]=(ul[$3]=="" ? $4 : ul[$3] "," $4) } if (!($3 in first)) first[$3]=$1; last[$3]=$1; lf[k]=$1; m=$3 SUBSEP int($1/60); pm[m]++; if (pm[m]>mx[$3]) mx[$3]=pm[m]; uf[$4]++
+        $2=="fail" { f[$3]++; if ($4=="" || $4=="-") nou[$3]++; k=$3 SUBSEP $4; fk[k]++; if (($4 in lastfac) && $1-lastfac[$4] >= 0 && $1-lastfac[$4] <= 120) { fexp[$3]++; fexpk[k]++ } if ($4!="" && $4!="-" && !(k in seen)) { seen[k]=1; users[$3]++; ul[$3]=(ul[$3]=="" ? $4 : ul[$3] "," $4) } if (!($3 in first)) first[$3]=$1; last[$3]=$1; lf[k]=$1; m=$3 SUBSEP int($1/60); pm[m]++; if (pm[m]>mx[$3]) mx[$3]=pm[m]; uf[$4]++
                      dk=$3 SUBSEP int($1/86400); if (!(dk in dseen)) { dseen[dk]=1; days[$3]++ }
                      if (!(k in useen)) { useen[k]=1; uips[$4]++; uipl[$4]=(uipl[$4]=="" ? $3 : uipl[$4] "," $3) } if (!($4 in ufirst)) ufirst[$4]=$1; ulast[$4]=$1; um=$4 SUBSEP int($1/60); upm[um]++; if (upm[um]>umx[$4]) umx[$4]=upm[um] }
         $2=="ok"   { okAll[$3]++; ku=$3 SUBSEP $4; k=ku; if (!(ku in okseen)) { okseen[ku]=1; okUsers[$3]++; okUL[$3]=(okUL[$3]=="" ? $4 : okUL[$3] "," $4) } okEver[$4]=1
@@ -1908,7 +1662,7 @@ fi
             for (i=1;i<=nu;i++) { u=uu[i]; if ((ip SUBSEP u) in okseen) { wsucc=(wsucc=="" ? u : wsucc "," u) } else { nosucc=(nosucc=="" ? u "(" fk[ip SUBSEP u] ")" : nosucc "," u "(" fk[ip SUBSEP u] ")"); if (u in okEver) nknown++; else nunk++ } }
             adv = (okAll[ip]+0 > 0) ? ((nosucc=="") ? "A" : "B") : ((nknown + nunk == 1) ? "E" : ((nknown > 0) ? "D" : "C"))
             if (fexp[ip]+0 > 0 && fexp[ip] >= f[ip] && !mach) { adv="F"; v="FAKTOR" }
-            printf "%s\t%d\t%d\t%d\t%d\t%d\t%d\t%s\t%s\t%s\t%d\t%d\t%d\t%s\t%s\t%s\t%s\t%d\t%d\n", ip, f[ip], users[ip], first[ip], last[ip], mx[ip], okA[ip]+0, v, ul[ip], okL[ip], days[ip], okAll[ip]+0, okUsers[ip]+0, adv, okUL[ip], wsucc, nosucc, fexpn, int(nlate/3600) }
+            printf "%s\t%d\t%d\t%d\t%d\t%d\t%d\t%s\t%s\t%s\t%d\t%d\t%d\t%s\t%s\t%s\t%s\t%d\t%d\t%d\n", ip, f[ip], users[ip], first[ip], last[ip], mx[ip], okA[ip]+0, v, ul[ip], okL[ip], days[ip], okAll[ip]+0, okUsers[ip]+0, adv, okUL[ip], wsucc, nosucc, fexpn, int(nlate/3600), nou[ip]+0 }
           for (u in uf) printf "USER\t%s\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%s\t%s\n", u, uf[u], (u in okU) ? 1 : 0, uips[u], ufirst[u], ulast[u], umx[u], (u in uokAny) ? 1 : 0, uipl[u], uokIp[u] > "/dev/stderr" }' "$WORK/aaa.tsv" 2>"$WORK/aaa_users.txt" | sort -t"$(printf '\t')" -k2,2 -rn > "$WORK/aaa_ip.txt"
       # Adressen, die nur ein Brute-Force-Konto bearbeitet haben, gehoeren zum Brute-Force-Befund, nicht zum Spraying
       { echo "__keins__"; awk -F'\t' -v bf="${AAA_BF_MIN:-20}" -v rate="${AAA_RATE:-10}" '$3 >= bf || $8 >= rate { print $2 }' "$WORK/aaa_users.txt"; } > "$WORK/aaa_bfusers.txt"   # Platzhalterzeile: leere erste Datei bricht NR==FNR
@@ -1934,7 +1688,7 @@ fi
       awk -F'\t' -v bf="${AAA_BF_MIN:-20}" -v rate="${AAA_RATE:-10}" '$3 >= bf || $8 >= rate' "$WORK/aaa_users.txt" | sort -t"$(printf '\t')" -k3,3 -rn > "$WORK/aaa_bf0.txt"
       : > "$WORK/aaa_bf.txt"
       while IFS="$(printf '\t')" read -r _l; do _ips=$(echo "$_l" | cut -f10 | tr ',' ' '); _alltr=1; for _ip in $_ips; do is_trusted_ip "$_ip" || _alltr=0; done
-        if [ "$_alltr" -eq 1 ] && [ -n "$_ips" ]; then for _ip in $_ips; do ip_note aaa_bruteforce "$_ip" "$(echo "$_l" | cut -f3)" "$(msg ADDR_SRC_AAA_BF_TRUSTED)"; done; else printf '%s\n' "$_l" >> "$WORK/aaa_bf.txt"; fi; done < "$WORK/aaa_bf0.txt"
+        if [ "$_alltr" -eq 1 ] && [ -n "$_ips" ]; then for _ip in $_ips; do ip_note_aaa aaa_bruteforce "$_ip" "$(echo "$_l" | cut -f3)" "$(msg ADDR_SRC_AAA_BF_TRUSTED)"; done; else printf '%s\n' "$_l" >> "$WORK/aaa_bf.txt"; fi; done < "$WORK/aaa_bf0.txt"
       NBF=$(grep -c . "$WORK/aaa_bf.txt"); NBFHIT=$(awk -F'\t' '$9==1' "$WORK/aaa_bf.txt" | grep -c .)
       if [ "$NBFHIT" -gt 0 ]; then TRACES=1; COMPROMISE=1; flag_red "$(msg AAA_BF_HIT_RED "$NBFHIT")"
         awk -F'\t' -v mr="$(msg_raw AAA_BF_HIT_ROW)" 'function m(t,a,b,c,d,e,f,g,h,i) { gsub(/%1/,a,t); gsub(/%2/,b,t); gsub(/%3/,c,t); gsub(/%4/,d,t); gsub(/%5/,e,t); gsub(/%6/,f,t); gsub(/%7/,g,t); gsub(/%8/,h,t); gsub(/%9/,i,t); return t } $9==1 { print m(mr, $2, $3, $5, $11) }' "$WORK/aaa_bf.txt" | LINE_MAX=0 show 10 1
@@ -1944,31 +1698,31 @@ fi
             cmd="perl -MPOSIX -e \"print strftime(q(%d.%m. %H:%M), localtime(" $6 "))\""; cmd | getline t1; close(cmd); cmd="perl -MPOSIX -e \"print strftime(q(%d.%m. %H:%M), localtime(" $7 "))\""; cmd | getline t2; close(cmd)
             print m(mr, sprintf("%-14s", $2), sprintf("%4d", $3), sprintf("%2d", $5), ex, t1, t2, $8) }
           END { if (NR>10) print m(mm, NR-10) }' "$WORK/aaa_bf.txt" | LINE_MAX=0 show 11 1
-        awk -F'\t' '$9!=1 { print $10 }' "$WORK/aaa_bf.txt" | tr ',' '\n' | sort -u | while read -r _ip; do [ -n "$_ip" ] && ip_note aaa_bruteforce "$_ip" 1 "$(msg ADDR_SRC_AAA_BF)"; done
+        awk -F'\t' '$9!=1 { print $10 }' "$WORK/aaa_bf.txt" | tr ',' '\n' | sort -u | while read -r _ip; do [ -n "$_ip" ] && ip_note_aaa aaa_bruteforce "$_ip" 1 "$(msg ADDR_SRC_AAA_BF)"; done
         out "          | $(msg AAA_BF_RESULT_DET)" 1
         out "          | $(msg AAA_BF_TODO_DET)" 1; fi
       if [ "$NHIT" -gt 0 ]; then TRACES=1; COMPROMISE=1; flag_red "$(msg AAA_HIT_RED "$NHIT")"
         awk -F'\t' -v mr="$(msg_raw AAA_HIT_ROW)" 'function m(t,a,b,c,d,e,f,g,h,i) { gsub(/%1/,a,t); gsub(/%2/,b,t); gsub(/%3/,c,t); gsub(/%4/,d,t); gsub(/%5/,e,t); gsub(/%6/,f,t); gsub(/%7/,g,t); gsub(/%8/,h,t); gsub(/%9/,i,t); return t } $8=="TREFFER" { print m(mr, $1, $2, $3, $10) }' "$WORK/aaa_ip.txt" | show 10 1
-        awk -F'\t' '$8=="TREFFER" {print $1}' "$WORK/aaa_ip.txt" | while read -r _ip; do ip_note aaa_hit "$_ip" 1 "$(msg ADDR_SRC_AAA_HIT)"; done
+        awk -F'\t' '$8=="TREFFER" {print $1}' "$WORK/aaa_ip.txt" | while read -r _ip; do ip_note_aaa aaa_hit "$_ip" 1 "$(msg ADDR_SRC_AAA_HIT)"; done
         out "          | $(msg AAA_HIT_TODO_DET)" 1; fi
       if [ "$NSLP" -gt 0 ]; then flag_yel "$(msg AAA_SLEEPER_YEL "$NSLP")"
         awk -F'\t' -v mr="$(msg_raw AAA_SLEEPER_ROW)" -v ms="$(msg_raw AAA_ADV_SUCC_ROW)" -v ma="$(msg AAA_ADV_A)" -v mb="$(msg AAA_ADV_B)" -v mc="$(msg AAA_ADV_C)" -v md="$(msg AAA_ADV_D)" -v me="$(msg AAA_ADV_E)" -v mfx="$(msg_raw AAA_ADV_FACTOR_FRAG)" 'function m(t,a,b,c,d,e,f,g,h,i) { gsub(/%1/,a,t); gsub(/%2/,b,t); gsub(/%3/,c,t); gsub(/%4/,d,t); gsub(/%5/,e,t); gsub(/%6/,f,t); gsub(/%7/,g,t); gsub(/%8/,h,t); gsub(/%9/,i,t); return t } function adv(ip, oa, ou, oul, ns, code, fx,   l) { l=oul; n=split(oul, z, ","); if (n>3) l=z[1] "," z[2] "," z[3] ",+" (n-3); if (l=="") l="-"; print m(ms, oa, ou, l, (ns=="" ? "-" : ns)); if (fx+0 > 0) print m(mfx, fx); print (code=="A" ? ma : (code=="B" ? mb : (code=="C" ? mc : (code=="E" ? me : md)))) } $8=="SCHLAEFER" { split($9, a, ","); ex=a[1]; for (i=2;i<=5 && i in a;i++) ex=ex ", " a[i]; if ($3>5) ex=ex ", +" ($3-5)
             cmd="perl -MPOSIX -e \"print strftime(q(%d.%m.), localtime(" $4 "))\""; cmd | getline t1; close(cmd); cmd="perl -MPOSIX -e \"print strftime(q(%d.%m.), localtime(" $5 "))\""; cmd | getline t2; close(cmd)
             sp=int(($5-$4)/86400)+1; print m(mr, sprintf("%-16s", $1), sprintf("%4d", $2), sprintf("%3d", $3), $11, sp, t1, t2, $6, ex); adv($1, $12, $13, $15, $17, $14, $18) }' "$WORK/aaa_ip.txt" | LINE_MAX=0 show 30 1
-        awk -F'\t' '$8=="SCHLAEFER" {print $1 "\t" $2}' "$WORK/aaa_ip.txt" | while IFS="$(printf '\t')" read -r _ip _n; do ip_note aaa_sleeper "$_ip" "$_n" "$(msg ADDR_SRC_AAA_SLEEPER)"; done
+        awk -F'\t' '$8=="SCHLAEFER" {print $1 "\t" $2}' "$WORK/aaa_ip.txt" | while IFS="$(printf '\t')" read -r _ip _n; do ip_note_aaa aaa_sleeper "$_ip" "$_n" "$(msg ADDR_SRC_AAA_SLEEPER)"; done
         out "          | $(msg AAA_SLEEPER_RESULT_DET)" 1
         out "          | $(msg AAA_SLEEPER_TODO_DET)" 1; fi
       if [ "$NLATE" -gt 0 ]; then inf "$(msg AAA_LATE_INFO "$NLATE" "$(( ${AAA_OK_WIN_LATE:-1440} / 60 ))")" 1
         awk -F'\t' -v mr="$(msg_raw AAA_LATE_ROW)" 'function m(t,a,b,c,d,e) { gsub(/%1/,a,t); gsub(/%2/,b,t); gsub(/%3/,c,t); gsub(/%4/,d,t); gsub(/%5/,e,t); return t } $8=="SPAET" { print m(mr, sprintf("%-16s", $1), $2, $3, $19, $9) }' "$WORK/aaa_ip.txt" | LINE_MAX=0 show 10 1
-        awk -F'\t' '$8=="SPAET" {print $1 "\t" $2}' "$WORK/aaa_ip.txt" | while IFS="$(printf '\t')" read -r _ip _n; do ip_note aaa_late_user "$_ip" "$_n" "$(msg ADDR_SRC_AAA_LATE)"; done
+        awk -F'\t' '$8=="SPAET" {print $1 "\t" $2}' "$WORK/aaa_ip.txt" | while IFS="$(printf '\t')" read -r _ip _n; do ip_note_aaa aaa_late_user "$_ip" "$_n" "$(msg ADDR_SRC_AAA_LATE)"; done
         out "          | $(msg AAA_ADV_G)" 1; fi
       if [ "$NFACT" -gt 0 ]; then inf "$(msg AAA_FACTOR_INFO "$NFACT")" 1
         awk -F'\t' -v mr="$(msg_raw AAA_FACTOR_ROW)" 'function m(t,a,b,c,d) { gsub(/%1/,a,t); gsub(/%2/,b,t); gsub(/%3/,c,t); gsub(/%4/,d,t); return t } $8=="FAKTOR" { print m(mr, sprintf("%-16s", $1), $2, $3, $9) }' "$WORK/aaa_ip.txt" | LINE_MAX=0 show 10 1
-        awk -F'\t' '$8=="FAKTOR" {print $1 "\t" $2}' "$WORK/aaa_ip.txt" | while IFS="$(printf '\t')" read -r _ip _n; do ip_note aaa_factor_ok "$_ip" "$_n" "$(msg ADDR_SRC_AAA_FACTOR)"; done
+        awk -F'\t' '$8=="FAKTOR" {print $1 "\t" $2}' "$WORK/aaa_ip.txt" | while IFS="$(printf '\t')" read -r _ip _n; do ip_note_aaa aaa_factor_ok "$_ip" "$_n" "$(msg ADDR_SRC_AAA_FACTOR)"; done
         out "          | $(msg AAA_ADV_F)" 1; fi
       if [ "$NSHARED" -gt 0 ]; then inf "$(msg AAA_SHARED_INFO "$NSHARED" "${AAA_SHARED_OK:-20}" "${AAA_SHARED_USERS:-10}")" 1
         awk -F'\t' -v mr="$(msg_raw AAA_SHARED_ROW)" 'function m(t,a,b,c,d,e) { gsub(/%1/,a,t); gsub(/%2/,b,t); gsub(/%3/,c,t); gsub(/%4/,d,t); gsub(/%5/,e,t); return t } $8=="SAMMEL" { print m(mr, sprintf("%-16s", $1), $12, $13, $2, $3) }' "$WORK/aaa_ip.txt" | LINE_MAX=0 show 10 1
-        awk -F'\t' '$8=="SAMMEL" {print $1 "\t" $2}' "$WORK/aaa_ip.txt" | while IFS="$(printf '\t')" read -r _ip _n; do ip_note aaa_shared "$_ip" "$_n" "$(msg ADDR_SRC_AAA_SHARED)"; done
+        awk -F'\t' '$8=="SAMMEL" {print $1 "\t" $2}' "$WORK/aaa_ip.txt" | while IFS="$(printf '\t')" read -r _ip _n; do ip_note_aaa aaa_shared "$_ip" "$_n" "$(msg ADDR_SRC_AAA_SHARED)"; done
         out "          | $(msg AAA_SHARED_RESULT_DET)" 1; fi
       if [ "$NIP" -gt "$((NHIT + NSLP))" ]; then
         flag_yel "$(msg AAA_SPRAY_YEL "$NAF" "$NIP" "$NMACH")"
@@ -1981,7 +1735,7 @@ fi
             print m(mr, sprintf("%-16s", $1), sprintf("%4d", $2), sprintf("%3d", $3), t1, t2, $6, ($7>0 ? yes : no), v, ex); adv($1, $12, $13, $15, $17, $14, $18) }
           END { }' | LINE_MAX=0 show 60 1
         [ "$((NUNK + NMACH))" -gt 20 ] && out "          | $(msg AAA_SPRAY_MORE_DET "$((NUNK + NMACH - 20))")" 1
-        awk -F'\t' '$8 ~ /^MASCHINE/ {print $1 "\t" $2}' "$WORK/aaa_ip.txt" | while IFS="$(printf '\t')" read -r _ip _n; do ip_note aaa_bruteforce "$_ip" "$_n" "$(msg ADDR_SRC_AAA_MACHINE)"; done
+        awk -F'\t' '$8 ~ /^MASCHINE/ {print $1 "\t" $2}' "$WORK/aaa_ip.txt" | while IFS="$(printf '\t')" read -r _ip _n; do ip_note_aaa aaa_bruteforce "$_ip" "$_n" "$(msg ADDR_SRC_AAA_MACHINE)"; done
         out "          | $(msg AAA_TOP_ACCOUNTS_DET "$(sort -t"$(printf '\t')" -k3,3 -rn "$WORK/aaa_users.txt" | head -8 | awk -F'\t' -v sf="$(msg AAA_TOP_ACCOUNT_SUCCESS_FRAG)" '{ printf "%s (%d%s) ", $2, $3, ($4==1 ? sf : "") }')")" 1
         out "$(msg AAA_ACCOUNTS_TOTAL_DET "          | $(cut -f2 "$WORK/aaa_users.txt" | grep -vc '^$')" "$(awk -F'\t' '$3==1' "$WORK/aaa_users.txt" | grep -c .)")" 1
         out "          | $(msg TRACE_LOG_DET "$(log_hits "$AAA_FAIL_RE" $NSLOGS)")" 1
@@ -2349,7 +2103,9 @@ if [ "$NO_OUT" -eq 0 ] && [ -d "$(dirname "$OUTFILE")" ]; then
   if [ -n "$PREV_JSON" ]; then
     perl -ne 'if (/^\s*"(red|yellow)": \[(.*)$/) { my ($lv,$b)=($1,$2); while ($b =~ /\{"code": "([A-Z0-9_]*)", "text": "((?:[^"\\]|\\.)*)"/g) { print "$lv\t$1\t$2\n" } }' "$PREV_JSON" 2>/dev/null | grep -v '^[a-z]*		' | sort -u > "$WORK/prev_codes.tsv"
     awk -F'\t' '$1=="R" { print "red\t" $2 } $1=="Y" { print "yellow\t" $2 }' "$JFIND" | grep -v '	$' | sort -u > "$WORK/cur_codes.tsv"
-    cut -f1,2 "$WORK/prev_codes.tsv" | sort -u > "$WORK/prev_k.txt"
+    # 18.14: alte CVE-Codes des Vorlaufs ueber CVE_ALIAS auf die gueltige ID heben (sonst "weg" und "neu" bei einer Umbenennung)
+    printf '%s\n' "${CVE_ALIAS:-}" | awk -F'::' 'NF>=2 { o=$1; n=$2; gsub(/-/,"_",o); gsub(/-/,"_",n); print "BUILD_VULN_" o "\tBUILD_VULN_" n }' > "$WORK/cve_alias_codes.tsv"
+    awk -F'\t' -v a="$WORK/cve_alias_codes.tsv" 'FILENAME==a { m[$1]=$2; next } { c=$2; if (c in m) c=m[c]; print $1 "\t" c }' "$WORK/cve_alias_codes.tsv" "$WORK/prev_codes.tsv" | sort -u > "$WORK/prev_k.txt"
     # FILENAME statt NR==FNR: eine leere erste Datei wuerde sonst die zweite als erste lesen
     awk -v a="$WORK/prev_k.txt" 'FILENAME==a { k[$0]=1; next } !($0 in k)' "$WORK/prev_k.txt" "$WORK/cur_codes.tsv" > "$WORK/new_codes.txt"
     awk -v a="$WORK/cur_codes.tsv" 'FILENAME==a { k[$0]=1; next } !($0 in k)' "$WORK/cur_codes.tsv" "$WORK/prev_k.txt" > "$WORK/gone_codes.txt"
@@ -2467,7 +2223,7 @@ if [ "$NO_OUT" -eq 0 ]; then
     echo "$(msg ADDR_IPS_HEAD2)"
     echo "$(msg ADDR_IPS_HEAD3)"
     echo "$(msg ADDR_IPS_HEAD4)"
-    sort "$JIPS" | awk -F'\t' '{ k=$1 FS $2; n[k]+=$3; src[k]=$4; bl[k]=$5 } END { for (k in n) printf "%s\t%d\t%s\t%s\n", k, n[k], src[k], bl[k] }' | sort
+    sort "$JIPS" | awk -F'\t' '{ k=$1 FS $2; n[k]+=$3; src[k]=$4; bl[k]=$5; if ($6!="" && $6+0 >= ka[k]+0) ka[k]=$6; if ($7!="" && $7+0 >= ko[k]+0) ko[k]=$7; if ($8!="" && $8+0 >= kn[k]+0) kn[k]=$8 } END { for (k in n) printf "%s\t%d\t%s\t%s\t%s\t%s\t%s\n", k, n[k], src[k], bl[k], ka[k], ko[k], kn[k] }' | sort
   } > "$IPSFILE"; chmod 600 "$IPSFILE" 2>/dev/null
   NIPS=$(grep -cv '^#' "$IPSFILE")
   # kumulierte Liste je Appliance: Bestand plus Lauf, Schluessel Kategorie plus Adresse
@@ -2476,10 +2232,11 @@ if [ "$NO_OUT" -eq 0 ]; then
     { grep -v '^#' "$CUM" 2>/dev/null | awk '{ printf "B\t%s\n", $0 }'; grep -v '^#' "$IPSFILE" | awk '{ printf "L\t%s\n", $0 }'; } \
       | awk -F'\t' -v ts="$TSH" -v hrs="$HOURS" '
         # Bestand: neues Format 11 Spalten (NF==11); altes Format 8 Spalten (anzahl_gesamt, laeufe/tage) wird uebernommen: Summe als max, Fenster unbekannt (0)
-        $1=="B" && NF>=12 { k=$2 FS $3; n[k]=$4; nw[k]=$5; mxn[k]=$6; mxw[k]=$7; r[k]=$8; f[k]=$9; l[k]=$10; o[k]=$11; b[k]=$12; next }
+        $1=="B" && NF>=12 { k=$2 FS $3; n[k]=$4; nw[k]=$5; mxn[k]=$6; mxw[k]=$7; r[k]=$8; f[k]=$9; l[k]=$10; o[k]=$11; b[k]=$12; if (NF>=14) { km[k]=$13; kom[k]=$14 } next }
         $1=="B" { k=$2 FS $3; n[k]=$4; nw[k]=0; mxn[k]=$4; mxw[k]=0; r[k]=$5; f[k]=$6; l[k]=$7; o[k]=$8; b[k]=$9; next }
-        $1=="L" { k=$2 FS $3; if (k in n) { n[k]=$4; nw[k]=hrs; if ($4+0 > mxn[k]+0) { mxn[k]=$4; mxw[k]=hrs } if (substr(l[k],1,10) != substr(ts,1,10)) r[k]++; l[k]=ts } else { n[k]=$4; nw[k]=hrs; mxn[k]=$4; mxw[k]=hrs; r[k]=1; f[k]=ts; l[k]=ts; o[k]=$5; new++ } b[k]=$6 }
-        END { for (k in n) printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", k, n[k], nw[k], mxn[k], mxw[k], r[k], f[k], l[k], o[k], b[k]; printf "%d\n", new+0 > "/dev/stderr" }' 2>"$WORK/cum.new" | sort > "$WORK/cum.tsv"
+        $1=="L" { k=$2 FS $3; if (k in n) { n[k]=$4; nw[k]=hrs; if ($4+0 > mxn[k]+0) { mxn[k]=$4; mxw[k]=hrs } if (substr(l[k],1,10) != substr(ts,1,10)) r[k]++; l[k]=ts } else { n[k]=$4; nw[k]=hrs; mxn[k]=$4; mxw[k]=hrs; r[k]=1; f[k]=ts; l[k]=ts; o[k]=$5; new++ } b[k]=$6
+                   if ($7!="" && (km[k]=="" || $7+0 > km[k]+0)) km[k]=$7; if ($8!="" && (kom[k]=="" || $8+0 > kom[k]+0)) kom[k]=$8 }
+        END { for (k in n) printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", k, n[k], nw[k], mxn[k], mxw[k], r[k], f[k], l[k], o[k], b[k], km[k], kom[k]; printf "%d\n", new+0 > "/dev/stderr" }' 2>"$WORK/cum.new" | sort > "$WORK/cum.tsv"
     NEWIPS=$(cat "$WORK/cum.new"); CUMN=$(grep -c . "$WORK/cum.tsv"); SINCE=$(head -1 "$CUM" 2>/dev/null | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}' | head -1); [ -n "$SINCE" ] || SINCE="$TSH"
     { echo "$(msg ADDR_CUM_HEAD1 "$HOST" "$SINCE" "$CUMN" "$TSH")"
       echo "$(msg ADDR_CUM_HEAD2)"
@@ -2491,7 +2248,7 @@ if [ "$NO_OUT" -eq 0 ]; then
       cat "$WORK/cum.tsv"; } > "$CUM"; chmod 600 "$CUM" 2>/dev/null
   fi
   [ -f "$WORK/hits.tsv" ] || : > "$WORK/hits.tsv"
-  RESULT="$RESULT" HOST="$HOST" TS="$TS" JRED="$JRED" JYEL="$JYEL" JFIND="$JFIND" IPSFILE="$IPSFILE" VER="$VERSION" HITS="$WORK/hits.tsv" PROFJ="$PROF_JSON" perl -e '
+  CVEALIAS="${CVE_ALIAS:-}" RESULT="$RESULT" HOST="$HOST" TS="$TS" JRED="$JRED" JYEL="$JYEL" JFIND="$JFIND" IPSFILE="$IPSFILE" VER="$VERSION" HITS="$WORK/hits.tsv" PROFJ="$PROF_JSON" perl -e '
     sub j { my $s=shift; $s =~ s/\\/\\\\/g; $s =~ s/"/\\"/g; $s =~ s/[\x00-\x1f]/ /g; return "\"$s\"" }
     sub lst { my $f=shift; open(my $h,"<",$f) or return "[]"; my @a=map { chomp; j($_) } <$h>; close $h; return "[".join(",",@a)."]" }
     my %kv = map { /^([^=]+)=(.*)$/ ? ($1,$2) : () } split / /, $ENV{RESULT};
@@ -2501,13 +2258,14 @@ if [ "$NO_OUT" -eq 0 ]; then
     my $hits = "{}";
     if (open(my $hh,"<",$ENV{HITS})) { my @p; while (<$hh>) { chomp; my ($n,$v)=split /\t/; push @p, j($n).": ".j($v) if defined $v } close $hh; $hits="{".join(",",@p)."}" }
     print "  \"mitigation_hits\": $hits,\n";
-    my @ips; if (open(my $ih,"<",$ENV{IPSFILE})) { while (<$ih>) { chomp; next if /^#/; my ($k,$ip,$n,$src,$bl)=split /\t/; push @ips, "{\"category\": ".j($k).", \"ip\": ".j($ip).", \"count\": ".($n+0).", \"observed_in\": ".j($src).", \"blocked\": ".j(defined $bl ? $bl : "")."}" if defined $ip } close $ih }
+    my @ips; if (open(my $ih,"<",$ENV{IPSFILE})) { while (<$ih>) { chomp; next if /^#/; my ($k,$ip,$n,$src,$bl,$ka,$ko,$kn)=split /\t/; push @ips, "{\"category\": ".j($k).", \"ip\": ".j($ip).", \"count\": ".($n+0).", \"observed_in\": ".j($src).", \"blocked\": ".j(defined $bl ? $bl : "").(defined $ka && $ka ne "" ? ", \"accounts\": ".($ka+0).", \"accounts_ok\": ".($ko+0).", \"fails_no_account\": ".($kn+0) : "")."}" if defined $ip } close $ih }
     print "  \"observed_ips\": [".join(",",@ips)."],\n";
     my (@red,@yel,@org,@tru,$cur);
     if (open(my $fh,"<",$ENV{JFIND})) { while (<$fh>) { chomp; my ($k,$t)=split /\t/,$_,2; next unless defined $t; my $c="";
         if ($k =~ /^[RYOT]$/) { ($c,$t)=split /\t/,$t,2; ($c,$t)=("",$c) unless defined $t }
         if ($k eq "R") { $cur={code=>$c,text=>$t,d=>[]}; push @red,$cur } elsif ($k eq "Y") { $cur={code=>$c,text=>$t,d=>[]}; push @yel,$cur } elsif ($k eq "O") { $cur={code=>$c,text=>$t,d=>[]}; push @org,$cur } elsif ($k eq "T") { $cur={code=>$c,text=>$t,d=>[]}; push @tru,$cur } elsif ($k eq "D" && $cur) { push @{$cur->{d}},$t } } close $fh }
-    sub fl { my @a=@_; return "[".join(",", map { "{\"code\": ".j($_->{code}).", \"text\": ".j($_->{text}).", \"details\": [".join(",", map { j($_) } @{$_->{d}})."]}" } @a)."]" }
+    my %al; for my $ln (split /\n/, ($ENV{CVEALIAS} // "")) { my @f=split /::/, $ln; next unless @f>=2; (my $o=$f[0]) =~ s/-/_/g; (my $n=$f[1]) =~ s/-/_/g; push @{$al{"BUILD_VULN_$n"}}, $f[0] }
+    sub fl { my @a=@_; return "[".join(",", map { "{\"code\": ".j($_->{code}).", \"text\": ".j($_->{text}).", \"details\": [".join(",", map { j($_) } @{$_->{d}})."]".(exists $al{$_->{code}} ? ", \"aliases\": [".join(",", map { j($_) } @{$al{$_->{code}}})."]" : "")."}" } @a)."]" }
     print "  \"red\": ".fl(@red).",\n  \"yellow\": ".fl(@yel).",\n  \"orange\": ".fl(@org).",\n  \"trust\": ".fl(@tru).",\n  \"profile\": [".($ENV{PROFJ} =~ s/,$//r)."],\n  \"source_url\": \"https://ceterion.com/netscaler-quickcheck\"\n}\n";
   ' > "$JSONFILE" 2>/dev/null
   chmod 600 "$OUTFILE" "$JSONFILE" 2>/dev/null

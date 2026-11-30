@@ -1,4 +1,4 @@
-# Herkunftsprotokoll ns_quickcheck.rules 2026-11-13
+# Herkunftsprotokoll ns_quickcheck.rules 2026-11-29
 
 Erzeugt aus der Regeldatei durch docs/provenance.sh (Beschreibung: ns_quickcheck_README.md, Abschnitt 8.2); je Wert Quelle, Veroeffentlichungsdatum beim Erstautor, Fundstelle, Status und Regelstand der Aufnahme. Status PRUEFEN = Fundstelle noch nicht verifiziert, Wert inaktiv; ENTFERNEN = keine Primaerquelle, wird beim naechsten Regelstand geloescht.
 
@@ -266,34 +266,34 @@ Erzeugt aus der Regeldatei durch docs/provenance.sh (Beschreibung: ns_quickcheck
 | cve | CVE-2026-111342 13.1 Fix 64.39 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
 | cve | CVE-2026-111342 14.1-FIPS Fix 73.58 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
 | cve | CVE-2026-111342 13.1-FIPS Fix 37.293 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
-| cve | CVE-2026-111343 14.1 Fix 73.57 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
-| cve | CVE-2026-111343 13.1 Fix 64.39 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
-| cve | CVE-2026-111343 14.1-FIPS Fix 73.58 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
-| cve | CVE-2026-111343 13.1-FIPS Fix 37.293 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
-| cve | CVE-2026-111344 14.1 Fix 73.57 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
-| cve | CVE-2026-111344 13.1 Fix 64.39 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
-| cve | CVE-2026-111344 14.1-FIPS Fix 73.58 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
-| cve | CVE-2026-111344 13.1-FIPS Fix 37.293 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
-| cve | CVE-2026-111345 14.1 Fix 73.57 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
-| cve | CVE-2026-111345 13.1 Fix 64.39 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
-| cve | CVE-2026-111345 14.1-FIPS Fix 73.58 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
-| cve | CVE-2026-111345 13.1-FIPS Fix 37.293 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
-| cve | CVE-2026-111346 14.1 Fix 73.57 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
-| cve | CVE-2026-111346 13.1 Fix 64.39 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
-| cve | CVE-2026-111346 14.1-FIPS Fix 73.58 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
-| cve | CVE-2026-111346 13.1-FIPS Fix 37.293 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
-| cve | CVE-2026-111347 14.1 Fix 73.57 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
-| cve | CVE-2026-111347 13.1 Fix 64.39 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
-| cve | CVE-2026-111347 14.1-FIPS Fix 73.58 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
-| cve | CVE-2026-111347 13.1-FIPS Fix 37.293 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
-| cve | CVE-2026-111348 14.1 Fix 73.57 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
-| cve | CVE-2026-111348 13.1 Fix 64.39 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
-| cve | CVE-2026-111348 14.1-FIPS Fix 73.58 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
-| cve | CVE-2026-111348 13.1-FIPS Fix 37.293 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
-| cve | CVE-2026-111349 14.1 Fix 73.57 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
-| cve | CVE-2026-111349 13.1 Fix 64.39 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
-| cve | CVE-2026-111349 14.1-FIPS Fix 73.58 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
-| cve | CVE-2026-111349 13.1-FIPS Fix 37.293 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
+| cve | CVE-2026-111333 14.1 Fix 73.57 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
+| cve | CVE-2026-111333 13.1 Fix 64.39 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
+| cve | CVE-2026-111333 14.1-FIPS Fix 73.58 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
+| cve | CVE-2026-111333 13.1-FIPS Fix 37.293 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
+| cve | CVE-2026-111334 14.1 Fix 73.57 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
+| cve | CVE-2026-111334 13.1 Fix 64.39 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
+| cve | CVE-2026-111334 14.1-FIPS Fix 73.58 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
+| cve | CVE-2026-111334 13.1-FIPS Fix 37.293 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
+| cve | CVE-2026-111335 14.1 Fix 73.57 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
+| cve | CVE-2026-111335 13.1 Fix 64.39 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
+| cve | CVE-2026-111335 14.1-FIPS Fix 73.58 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
+| cve | CVE-2026-111335 13.1-FIPS Fix 37.293 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
+| cve | CVE-2026-111336 14.1 Fix 73.57 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
+| cve | CVE-2026-111336 13.1 Fix 64.39 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
+| cve | CVE-2026-111336 14.1-FIPS Fix 73.58 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
+| cve | CVE-2026-111336 13.1-FIPS Fix 37.293 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
+| cve | CVE-2026-111337 14.1 Fix 73.57 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
+| cve | CVE-2026-111337 13.1 Fix 64.39 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
+| cve | CVE-2026-111337 14.1-FIPS Fix 73.58 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
+| cve | CVE-2026-111337 13.1-FIPS Fix 37.293 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
+| cve | CVE-2026-111338 14.1 Fix 73.57 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
+| cve | CVE-2026-111338 13.1 Fix 64.39 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
+| cve | CVE-2026-111338 14.1-FIPS Fix 73.58 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
+| cve | CVE-2026-111338 13.1-FIPS Fix 37.293 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
+| cve | CVE-2026-111339 14.1 Fix 73.57 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
+| cve | CVE-2026-111339 13.1 Fix 64.39 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
+| cve | CVE-2026-111339 14.1-FIPS Fix 73.58 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
+| cve | CVE-2026-111339 13.1-FIPS Fix 37.293 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
 | cve | CVE-2026-120860 14.1 Fix 73.57 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
 | cve | CVE-2026-120860 13.1 Fix 64.39 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |
 | cve | CVE-2026-120860 14.1-FIPS Fix 73.58 | Citrix |  | https://support.citrix.com/external/article/CTX697305/ | belegt |  |

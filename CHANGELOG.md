@@ -2,16 +2,21 @@
 
 English summary. The German version [CHANGELOG.de.md](CHANGELOG.de.md) is leading and carries the full detail per version; this file is brought in line at the latest with each release. Full release notes per release: `docs/releases/` (also the text of the GitHub release). The rule changelog `ns_quickcheck.rules.changelog.md` is kept in German only.
 
-## Planned (V18)
+## v18.16 (2026-11-30)
 
-- Stock manifest per build (hashes of all web and management files from a fresh installation; block 5 distinguishes stock file, modified stock file and new file; solves the whitelist maintenance problem)
-- Address feed from operators' share files (collector: dedupe, two-appliance rule, expiry, abuse process)
-- `WEBSHELL_NAME_RE`: webshell names as patterns across the web directories instead of exact paths; trigger Zscaler 16.10. (`Nx_<number>.php/.pl/.html`, number differs per attack instance)
-- "New since last run": findings unchanged for n runs marked as known; only new findings on top
-- `--language en` with message catalogue; English main documentation
-- Shell logs (`bash.log`, `sh.log`) with `SHELL_CMD_RE`, only with a whitelist built from real lines
-- `--compare` with hash diff instead of mtime, cron and `httpd.conf` included in the comparison
-- Stock lists and stock hashes for 13.1 and FIPS
+Address lists with `konten`, `konten_ok`, `fehl_ohne_konto` per AAA address (run list) and `konten_max`, `konten_ok_max` (cumulative); columns appended, old rows stay readable; for the sleeper decision of the block script (one account is never spraying). Failures without an account name no longer count as an account.
+
+## v18.15 (2026-11-29)
+
+Rules stand 2026-11-29 (one source comment only); documentation catch-up: example report in README 1 generated and checked, version table removed from README 1, tools table and license line in the repo READMEs, CREDITS with Zscaler and checked line counts, PLATFORM.md extended; changelogs without "Planned"; name-exclusion lint.
+
+## v18.14 (2026-11-27)
+
+Rules stand 2026-11-27: corrected CVE IDs of CTX697305 with `CVE_ALIAS` (comparison and JSON know old and new ID); anonymizer ignores host names shorter than four characters; script changelog as one line per version; rules archive `docs/rules-history/`; `QC_NOW` documented.
+
+## v18.13 (2026-11-25)
+
+`nscli` now logs in with the service account (`CLI_TARGET`, `whoami` check); up to now it ran as the internal user via `%%`. README 3.1 with command policy and acceptance test rewritten; lint.
 
 ## v18.12 (2026-11-13)
 

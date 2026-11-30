@@ -41,6 +41,54 @@ _lint_hits=$(grep -ohE '\b[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\b' $_li
   | grep -vxFf docs/tools/lint_allow.txt || true)
 _lint_names=$(grep -ohE '\b(user[a-z]*[0-9]{2,}[a-z]*|victim[0-9]+|[A-Za-z]+\.\.[a-z]+|up[0-9]{4,})\b' ns_quickcheck.sh ns_quickcheck.msg.de ns_quickcheck.msg.en $(ls docs/releases/*.md 2>/dev/null) 2>/dev/null | sort -u | grep -vE '^(user[0-9]{2,3}|victim[0-9]{2})$' | grep -vxFf docs/tools/lint_allow.txt || true)
 if [ -n "$_lint_hits" ] || [ -n "$_lint_names" ]; then echo "release.sh: Kundendaten-Lint: pruefen (Adressen oder Namen ausserhalb der Fixture-Muster):" >&2; printf '%s\n%s\n' "$_lint_hits" "$_lint_names" | grep . | sed 's/^/  /' >&2; exit 1; fi
+# nscli-Ziel (18.13): kein nscli-Aufruf mit Ziel "%%" in Script, Config-Vorlage und Doku (meldet als #nsinternal# ohne Kontopruefung an)
+_nsl=$(grep -nE 'nscli[^#]*-U *"?%%' ns_quickcheck.sh ns_quickcheck.conf.example ns_quickcheck_README.md ns_quickcheck_README.en.md docs/*.md 2>/dev/null | grep -vE 'nie `%%`|never `%%`|ist verboten|is forbidden|exposes the password|18\.12' || true)
+[ -z "$_nsl" ] || { echo "release.sh: FAIL: nscli-Aufruf mit Ziel %% gefunden:" >&2; echo "$_nsl" | cut -c1-120 | sed 's/^/  /' >&2; exit 1; }
+# Regelarchiv (18.14): jeder Regelstand, dessen Notes eingefroren sind, liegt unter docs/rules-history/ns_quickcheck.rules.<stand>;
+# fehlt die Datei oder weicht ihr Hash von dem in den Notes ab, ist das ein FAIL (Datei anlegen: cp ns_quickcheck.rules docs/rules-history/...)
+mkdir -p docs/rules-history
+_rst=$(sed -n 's/^RULES_VERSION="\([^"]*\)".*/\1/p' ns_quickcheck.rules | head -1); _rh=$(sha256sum ns_quickcheck.rules | cut -c1-64)
+if grep -lq '^Status: gelaufen\|^Status: gepusht' $(ls docs/releases/v*.md | while read -r _f; do grep -q "$_rh" "$_f" && echo "$_f"; done) 2>/dev/null; then
+  if [ ! -f "docs/rules-history/ns_quickcheck.rules.$_rst" ]; then cp ns_quickcheck.rules "docs/rules-history/ns_quickcheck.rules.$_rst"
+    _nv=$(grep -l "$_rh" docs/releases/v*.md | sed 's#.*/v##; s#\.md##' | sort -t. -k1,1n -k2,2n | tr '\n' ' ' | sed 's/ $//; s/ /, v/g; s/^/v/')
+    printf '| %s | %s | %s | %s |\n' "$_rst" "$(printf '%s' "$_rh" | cut -c1-16)" "$(printf '%s' "$_rh" | cut -c1-16)" "$_nv" >> docs/rules-history/README.md; fi
+fi
+# Regelarchiv-Pruefung aller Staende (V166): jede Datei in docs/rules-history/ muss RULES_VERSION = Suffix haben und ihr Hash in einer Notes-Datei stehen
+for _af in docs/rules-history/ns_quickcheck.rules.*; do
+  [ -f "$_af" ] || continue; _as=$(printf '%s' "$_af" | sed 's/.*\.rules\.//'); _av=$(sed -n 's/^RULES_VERSION="\([^"]*\)".*/\1/p' "$_af" | head -1); _ah=$(sha256sum "$_af" | cut -c1-64)
+  [ "$_as" = "$_av" ] || { echo "release.sh: FAIL: $_af: RULES_VERSION $_av passt nicht zum Dateinamen" >&2; exit 1; }
+  grep -q "| $_as | [0-9a-f]* | $(printf '%s' "$_ah" | cut -c1-16) |" docs/rules-history/README.md || { echo "release.sh: FAIL: $_af: Archiv-Hash nicht in docs/rules-history/README.md" >&2; exit 1; }
+done
+# CVE-Alias-Lint (18.14): alte IDs aus CVE_ALIAS duerfen in Regeltabelle, Script und Doku nur noch als Alias stehen
+_olds=$(sed -n "/^CVE_ALIAS='/,/^'/p" ns_quickcheck.rules | grep -oE '^CVE-[0-9]+-[0-9]+' | sort -u)
+for _o in $_olds; do
+  _hit=$(grep -n "$_o" ns_quickcheck.sh ns_quickcheck_README.md ns_quickcheck_README.en.md docs/report-format.md 2>/dev/null | grep -v 'Alias\|alias\|korrigiert\|corrected\|vorher\|previously\|wurden\|became' || true)
+  _tab=$(sed -n "/^CVE_TABLE='/,/^'/p" ns_quickcheck.rules | grep -c "::$_o::" || true)
+  [ -z "$_hit" ] && [ "${_tab:-0}" -eq 0 ] || { echo "release.sh: FAIL: alte CVE-ID $_o ausserhalb der Alias-Tabelle:" >&2; printf '%s\n' "$_hit" | cut -c1-120 | sed 's/^/  /' >&2; exit 1; }
+done
+# Changelog-Einzeiler (18.14): der Eintrag der Scriptversion ist genau eine Zeile und verweist auf eine vorhandene Notes-Datei
+_sv=$(sed -n 's/^VERSION="\([^"]*\)".*/\1/p' ns_quickcheck.sh | head -1)
+_cl=$(grep -c "^#   $_sv  *[0-9]\{4\}-" ns_quickcheck.sh); [ "$_cl" -eq 1 ] || { echo "release.sh: FAIL: Changelog-Eintrag $_sv im Script fehlt oder ist mehrzeilig" >&2; exit 1; }
+grep "^#   $_sv  *[0-9]\{4\}-" ns_quickcheck.sh | grep -q "docs/releases/v$_sv.md" && [ -f "docs/releases/v$_sv.md" ] || { echo "release.sh: FAIL: Changelog-Eintrag $_sv ohne Verweis auf docs/releases/v$_sv.md" >&2; exit 1; }
+# Namens-Ausschluss (18.15): Begriffe aus docs/release-exclude.txt (eine Zeile je Begriff, Gross/Klein egal) duerfen nirgends im Repo stehen,
+# auch nicht im internen Regelarchiv; die Ausschlussliste und .git selbst sind ausgenommen
+if [ -f docs/release-exclude.txt ]; then
+  _ex=$(grep -rniF -f docs/release-exclude.txt --exclude-dir=.git --exclude=release-exclude.txt . 2>/dev/null | head -20 || true)
+  [ -z "$_ex" ] || { echo "release.sh: FAIL: ausgeschlossener Begriff im Repo:" >&2; printf '%s\n' "$_ex" | cut -c1-120 | sed 's/^/  /' >&2; exit 1; }
+fi
+# Changelog ohne Vorhaben (18.15): kein Abschnitt "Geplant" oder "Planned" in den Changelogs
+grep -qiE '^## (Geplant|Planned)' CHANGELOG.md CHANGELOG.de.md && { echo "release.sh: FAIL: Changelog enthaelt einen Abschnitt Geplant/Planned" >&2; exit 1; }
+# Beispielreport (18.15): das Beispiel in README 1 (beide Sprachen) nennt die aktuelle Scriptversion und den aktuellen Regelstand
+_sv=$(sed -n 's/^VERSION="\([^"]*\)".*/\1/p' ns_quickcheck.sh | head -1); _rst=$(sed -n 's/^RULES_VERSION="\([^"]*\)".*/\1/p' ns_quickcheck.rules | head -1)
+for _rf in ns_quickcheck_README.md ns_quickcheck_README.en.md; do
+  grep -q "^ns_quickcheck $_sv .*regeln=$_rst\|^ns_quickcheck $_sv .*rules=$_rst" "$_rf" || { echo "release.sh: FAIL: Beispielreport in $_rf nennt nicht Script $_sv und Regelstand $_rst (docs/tools/readme-example.sh)" >&2; exit 1; }
+done
+# CREDITS-Zaehlung (18.15): Zeilen je Quelle in der Tabelle gegen provenance.csv
+while IFS="$(printf '\t')" read -r _k _pub; do
+  _n=$(awk -F';' -v k="$_k" '$3==k' ns_quickcheck.rules.provenance.csv | wc -l | tr -d ' ')
+  grep -qF "| $_pub |" CREDITS.md || { echo "release.sh: FAIL: CREDITS.md ohne Zeile fuer $_pub" >&2; exit 1; }
+  grep -F "| $_pub |" CREDITS.md | grep -qE "\| $_n \|$" || { echo "release.sh: FAIL: CREDITS.md: $_pub hat nicht $_n Zeilen laut provenance.csv" >&2; exit 1; }
+done < docs/credits-sources.tsv
 # Testdaten-Lint (18.8): oeffentliche IPv4-Adressen in Testlogs und Fixtures nur aus den Dokumentationsnetzen (RFC 5737, RFC 6598)
 # oder als Indikator in der Regeldatei (veroeffentlichte IoCs); alles andere stammt aus Betreiber-Logs und ist ein Baufehler (FAIL).
 _td_hits=$(grep -rhoE '\b([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\b' docs/testlogs docs/testdata 2>/dev/null | sort -u | awk -F. '

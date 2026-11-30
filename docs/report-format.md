@@ -44,11 +44,13 @@ Space-separated `key=value`, one line, always last in the report:
 { "script": "ns_quickcheck", "version": "18.0", "host": "...", "ts": "...",
   "result": { all RESULT keys as strings },
   "mitigation_hits": { "<policy>": "<hits>" },
-  "observed_ips": [ { "category": "...", "ip": "...", "count": n, "observed_in": "...", "blocked": "<remark>|<since>" or "" } ],
+  "observed_ips": [ { "category": "...", "ip": "...", "count": n, "observed_in": "...", "accounts": n, "accounts_ok": n, "fails_no_account": n,   (AAA categories only, 18.16)
+  "blocked": "<remark>|<since>" or "" } ],
   "red":    [ { "code": "KEY", "text": "...", "details": [ "..." ] } ],
   "yellow": [ { "code": "KEY", "text": "...", "details": [ "..." ] } ],
   "orange": [ { "code": "KEY", "text": "...", "details": [ "..." ] } ],
   "trust":  [ { "code": "KEY", "text": "...", "details": [ "..." ] } ],
+  "aliases": ["CVE-2026-111348"],   (only on CVE objects whose ID was renamed, from CVE_ALIAS, 18.14)
   "profile": [ { "block": "block4", "start": "HH:MM:SS", "end": "HH:MM:SS", "seconds": n } ],   (only with QC_PROFILE=1, 18.5)
   "source_url": "https://ceterion.com/netscaler-quickcheck" }
 ```

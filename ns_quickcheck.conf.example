@@ -48,6 +48,9 @@ WHITELIST_FILE=/var/nssnapshot/ns_quickcheck.whitelist
 # Zeitlimit je CLI-Abfrage in Sekunden
 # Time limit per CLI query in seconds
 # CLI_TIMEOUT=20
+# Ziel der nscli-Anmeldung: 127.0.0.1 (Vorgabe) oder die NSIP; mit "%%" liefe nscli als interner Benutzer ohne das Konto
+# Target of the nscli login: 127.0.0.1 (default) or the NSIP; with "%%" nscli would run as the internal user without the account
+# CLI_TARGET=127.0.0.1
 
 # Obergrenze fuer httpaccess-Logs in MB, die fuer die Quell-IP-Korrelation gelesen werden (0 = alle)
 # Upper limit in MB of httpaccess logs read for the source-IP correlation (0 = all)

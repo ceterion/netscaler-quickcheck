@@ -11,12 +11,13 @@ netscaler-quickcheck is published by ceterion AG under Apache 2.0. The indicator
 
 ## Primary sources
 
-Every value in the rules file names its publisher on its own line; `ns_quickcheck.rules.provenance.md` lists them all and is regenerated at every release. This table is checked against it at every release.
+Every value in the rules file names its publisher on its own line; `ns_quickcheck.rules.provenance.md` lists them all and is regenerated at every release. `docs/release.sh` checks the line counts of this table against `ns_quickcheck.rules.provenance.csv` at every release (mapping of source keys to publishers in `docs/credits-sources.tsv`).
 
 | Publisher | What we use | Lines today |
 |---|---|---|
 | CISA, Code & Media Analysis | consolidated indicator list for CVE-2026-88771 and 88772 (addresses, domains, hashes, paths), SIGMA rule 261399 r1, TLP:CLEAR | 73 |
-| Citrix (Cloud Software Group) | CVE table: fix builds and configuration conditions from CTX697096, CTX697174, CTX697191 | 40 |
+| Citrix (Cloud Software Group) | CVE table: fix builds and configuration conditions from CTX697096, CTX697174, CTX697191, CTX697263, CTX697305; release-notes build history | 164 |
+| Zscaler ThreatLabz | webshell names and paths, dropper hosts and addresses from the analysis of 2026-10-16 | 47 |
 | Palo Alto Networks, Unit 42 | pre-disclosure activity, exploit chain, web shell analysis, addresses and hashes | 23 |
 | LevelBlue SpiderLabs | post-exploitation files under LogonPoint, login-name injection variants, addresses | 5 |
 | Mandiant / Google Threat Intelligence Group | DTLS exploitation chain, SLAPSHOT and WHIPSHOT artefacts and addresses | 4 |

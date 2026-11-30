@@ -25,3 +25,5 @@ inj-percent:INVESTIGATE:red=1 traces=1
 umlaut-account:INVESTIGATE:yellow=1 red=0
 crash-old:INVESTIGATE:yellow=1 red=0 crashes=4
 core-old:INVESTIGATE:yellow=2 red=0 crashes=4
+anon-short:OK:red=0 yellow=0
+accounts-count:INVESTIGATE:yellow=2 red=0

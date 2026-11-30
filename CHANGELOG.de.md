@@ -2,16 +2,21 @@
 
 Deutsch und führend. Englische Fassung: [CHANGELOG.md](CHANGELOG.md), spätestens zum Release nachgezogen. Release Notes je Release (englisch, zugleich Text des GitHub-Releases): `docs/releases/`. Das Regel-Changelog `ns_quickcheck.rules.changelog.md` wird nur deutsch geführt.
 
-## Geplant (V18)
+## v18.16 (2026-11-30)
 
-- Stock-Manifest je Build (Hashes aller Web- und Management-Dateien aus einer frischen Installation; Block 5 unterscheidet Stock, veränderte Stock-Datei und neue Datei; löst das Whitelist-Pflegeproblem)
-- Adress-Feed aus Share-Dateien der Betreiber (Collector: Dedupe, Zwei-Appliances-Regel, Verfall, Abuse-Prozess)
-- `WEBSHELL_NAME_RE`: Webshell-Namen als Muster über die Web-Verzeichnisse statt exakter Pfade; Anlass Zscaler 16.10. (`Nx_<nummer>.php/.pl/.html`, Nummer je Angriffsinstanz anders)
-- "Neu gegenüber dem letzten Lauf": Befunde, die seit n Läufen unverändert bestehen, als bekannt markieren; nur Neues oben
-- `--language en` mit Nachrichtenkatalog; englische Hauptdoku
-- Shell-Logs (`bash.log`, `sh.log`) mit `SHELL_CMD_RE`, nur mit Whitelist aus echten Zeilen
-- `--compare` mit Hash-Diff statt mtime, Cron und `httpd.conf` im Vergleich
-- Stock-Listen und Stock-Hashes für 13.1 und FIPS
+Adresslisten mit `konten`, `konten_ok`, `fehl_ohne_konto` je AAA-Adresse (Laufliste) und `konten_max`, `konten_ok_max` (kumuliert); Spalten angehängt, alte Zeilen bleiben lesbar; für die Schläfer-Entscheidung des Sperr-Scripts (ein Konto ist nie Spraying). Fehlversuche ohne Kontonamen zählen nicht mehr als Konto.
+
+## v18.15 (2026-11-29)
+
+Regelstand 2026-11-29 (nur ein Quellkommentar); Doku-Nachzug: Beispielreport in README 1 erzeugt und geprüft, Versionstabelle aus README 1 entfernt, Werkzeugtabelle und Lizenzhinweis in den Repo-READMEs, CREDITS mit Zscaler und geprüften Zeilenzahlen, PLATFORM.md ergänzt; Changelogs ohne "Geplant"; Namens-Ausschluss-Lint.
+
+## v18.14 (2026-11-27)
+
+Regelstand 2026-11-27: korrigierte CVE-IDs von CTX697305 mit `CVE_ALIAS` (Vergleich und JSON kennen alte und neue ID); Anonymisierer ignoriert Hostnamen unter vier Zeichen; Script-Changelog als Einzeiler je Version; Regelarchiv `docs/rules-history/`; `QC_NOW` dokumentiert.
+
+## v18.13 (2026-11-25)
+
+`nscli` meldet sich jetzt mit dem Service-Konto an (`CLI_TARGET`, `whoami`-Prüfung); bisher lief es per `%%` als interner Benutzer. README 3.1 mit Command-Policy und Abnahmetest neu; Lint.
 
 ## v18.12 (2026-11-13)
 

@@ -1,4 +1,4 @@
-ns_quickcheck V  host=gw-01  modus=offline  fenster=1000000h  regeln=2026-11-13  cli=none  TS
+ns_quickcheck V  host=gw-01  modus=offline  fenster=1000000h  regeln=2026-11-29  cli=none  TS
 Quelle: REPO/docs/testdata/fixtures/csp-baseline
 Whitelist: nicht vorhanden (REPO/ns_quickcheck.whitelist); alle Befunde ungefiltert
 
@@ -37,5 +37,5 @@ ACTION: OK
 Build gefixt, keine Spuren im Fenster, keine Schnellcheck-Treffer. Naechster Check nach dem naechsten Bulletin oder bei Auffaelligkeit.
 
 
-Erstellt mit netscaler-quickcheck V (Regelstand 2026-11-13), Apache 2.0, ceterion AG: ceterion.com/netscaler-quickcheck
-RESULT host=gw-01 build=14.1-73.57 mode=offline cli=none window=1000000h saml=0 vuln96=0 vuln_open=0 vuln63=0 vuln79=0 isn_open=0 traces=0 mitigation=0 unsaved=0 save_missing=0 compromise=0 red=0 yellow=0 orange=0 blocked_seen=0 trusted_seen=0 shell_sessions=0 shell_suspect=0 crashes=0 new=0 gone=0 lang=de coverage=full action=OK rules=2026-11-13 script_sha256=X rules_sha256=195e1a6f0deefb479af44c7b7fd712e2175f182d27c23bd3668a37e535ba83ba msg_sha256=X custom=none custom_sha256=none cve_custom=0 cve_conflict=0 runtime=Ns
+Erstellt mit netscaler-quickcheck V (Regelstand 2026-11-29), Apache 2.0, ceterion AG: ceterion.com/netscaler-quickcheck
+RESULT host=gw-01 build=14.1-73.57 mode=offline cli=none window=1000000h saml=0 vuln96=0 vuln_open=0 vuln63=0 vuln79=0 isn_open=0 traces=0 mitigation=0 unsaved=0 save_missing=0 compromise=0 red=0 yellow=0 orange=0 blocked_seen=0 trusted_seen=0 shell_sessions=0 shell_suspect=0 crashes=0 new=0 gone=0 lang=de coverage=full action=OK rules=2026-11-29 script_sha256=X rules_sha256=e1e7830f4eb1c4f7db0e47a795a66521e7195a6bd48b050d9dd12dcc2c8f78c5 msg_sha256=X custom=none custom_sha256=none cve_custom=0 cve_conflict=0 runtime=Ns

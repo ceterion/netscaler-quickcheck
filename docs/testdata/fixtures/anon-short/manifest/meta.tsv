@@ -1,0 +1,5 @@
+key	value
+hostname	x
+build	14.1-73.57
+bootfile	/flash/ns-14.1-73.57.gz
+boottime_epoch	1791291358

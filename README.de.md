@@ -122,8 +122,9 @@ Alle Dateien tragen unversionierte Namen; die Version des Scripts steht im Heade
 
 | Repository | Funktion | Stand | Roadmap | Schnittstelle zum Quickcheck |
 |---|---|---|---|---|
-| `netscaler-snapshot` (eigenes Repository, folgt) | täglicher Datei-Snapshot je Appliance: vier Archive, Manifest mit Zeitstempeln und SHA-256, Zustand von Prozessen, Listenern, Cron und laufender Config über einen read-only Service-User, normalisierter Diff laufende gegen gespeicherte Config | V7, Lab-validiert auf 14.1-73.41 | Pull-Transport vom Collector, Quickcheck-Reportverzeichnis in Archiv 1, Blocklisten-Modus bei Bedarf | `--from` und `--compare` lesen entpackte Sets; `CLI_USER` und Secret kommen aus `ns_snapshot.conf` |
-| `netscaler-collector` (eigenes Repository, folgt) | PowerShell-7-Collector: Sets prüfen, idempotent importieren, Tagesdiff mit Klassifizierung und Filtern, Report als Ampel, IoC-Nachscan über 90 Tage | V2, Schritt 1 von 3 (Import), mit synthetischen Sets getestet | Schritt 2 Compare, Schritt 3 Report und Alarmierung, Verschlüsselung at rest, Pull-Transport | liest `quickcheck/*.json` als Ampelbeitrag, sobald der Snapshot das Verzeichnis mitnimmt |
+| `netscaler-snapshot` (noch nicht veröffentlicht) | täglicher Datei-Snapshot je Appliance: vier Archive, Manifest mit Zeitstempeln und SHA-256, Zustand von Prozessen, Listenern, Cron und laufender Config über einen read-only Service-User, normalisierter Diff laufende gegen gespeicherte Config | V9 im Einsatz (V10 gebaut, noch nicht auf einer Appliance gelaufen) | Pull-Transport vom Collector, Quickcheck-Reportverzeichnis in Archiv 1, Blocklisten-Modus bei Bedarf | `--from` und `--compare` lesen entpackte Sets; `CLI_USER` und Secret kommen aus `ns_snapshot.conf` |
+| `netscaler-collector` (noch nicht veröffentlicht) | PowerShell-7-Collector: Sets prüfen, idempotent importieren, Tagesdiff mit Klassifizierung und Filtern, Report als Ampel, IoC-Nachscan über 90 Tage | V2, Schritt 1 von 3 (Import), mit synthetischen Sets getestet | Schritt 2 Compare, Schritt 3 Report und Alarmierung, Verschlüsselung at rest, Pull-Transport | liest `quickcheck/*.json` als Ampelbeitrag, sobald der Snapshot das Verzeichnis mitnimmt |
+| `netscaler-quickcheck-block` (in Entwicklung, noch nicht veröffentlicht) | sperrt Adressen aus Quickcheck-Befunden auf der Appliance: Dry-Run als Vorgabe, eigenes Service-Konto, harte Ausschlüsse (Vertrauensliste, interne Netze, Sammeladressen), Protokoll mit Grund und Ablauf | 1.9, Demo-Kette auf einer Appliance bestätigt, erster echter Dry-Run offen | Ablaufsteuerung, Statusseite | liest Share-Datei und `ns_quickcheck_observed_ips.tsv`, schreibt `ns_quickcheck.blocked_ips` |
 
 Der Quickcheck läuft ohne beide: ohne Snapshot mit eigener `ns_quickcheck.conf` und, ohne Service-User, mit der gespeicherten Config (Option A). CLI-Ebene und Service-User: `ns_quickcheck_README.md`, Abschnitt 3.1.
 
@@ -155,6 +156,6 @@ Indikatordaten stammen von den jeweiligen Veröffentlichern, die in der Regeldat
 
 ## Lizenz
 
-Apache License 2.0, siehe `LICENSE` und `NOTICE`. Bereitgestellt "AS IS", ohne Gewährleistung irgendeiner Art; siehe `DISCLAIMER.md` (deutsch und englisch). Ein Verdict dieses Werkzeugs ersetzt weder eine forensische Untersuchung noch eine Aussage des Herstellers.
+Apache License 2.0, siehe `LICENSE`, `NOTICE` und `DISCLAIMER.md`. Bereitgestellt "AS IS", ohne Gewährleistung irgendeiner Art; siehe `DISCLAIMER.md` (deutsch und englisch). Ein Verdict dieses Werkzeugs ersetzt weder eine forensische Untersuchung noch eine Aussage des Herstellers.
 
 Copyright 2026 ceterion AG.

@@ -22,6 +22,8 @@ HDR_CLI_REASON_NO_USER	CLI_USER not set
 HDR_CLI_REASON_NO_NSCLI	/netscaler/nscli missing
 HDR_CLI_REASON_NO_SECRET	secret file missing
 HDR_CLI_REASON_SECRET_PERMS	secret file not root:600
+HDR_CLI_REASON_TARGET	CLI_TARGET missing or containing "%" (nscli would run as the internal user without the account); set 127.0.0.1 or the NSIP
+HDR_CLI_REASON_WHOAMI	nscli logged in as "%1" instead of "%2" (check account, password or command policy; README 3.1)
 HDR_CLI_REASON_SECRET_EMPTY	secret file empty
 HDR_RUN_LINE	ns_quickcheck %1  host=%2  mode=%3  window=%4h  rules=%5  cli=%6%7  %8
 HDR_CUSTOM_LOADED	Operator custom file loaded: %1 active indicator line(s), %2 CVE line(s) (%3)
@@ -486,12 +488,12 @@ ADDR_STATUS_KNOWN	known since %1, on %2 day(s)
 ADDR_BLOCKED_NO	Block list: no
 ADDR_BLOCKED_SINCE	blocked since %1
 ADDR_RUN_LIST_TOTAL	  %1 entry/entries. Plain list without trusted addresses: grep -v '^#' ns_quickcheck_observed_ips.tsv | grep -v '^trusted_' | cut -f2 | sort -u
-ADDR_IPS_HEAD1	# observed external addresses of this run, summarized per category: kategorie TAB adresse TAB anzahl TAB beobachtung TAB gesperrt (bemerkung|seit from ns_quickcheck.blocked_ips or netscaler ACL; internal, remove before sharing)
+ADDR_IPS_HEAD1	# observed external addresses of this run, summarized per category: kategorie TAB adresse TAB anzahl TAB beobachtung TAB gesperrt (bemerkung|seit from ns_quickcheck.blocked_ips or netscaler ACL; internal, remove before sharing) TAB accounts TAB accounts_ok TAB fails_no_account (AAA categories only: distinct accounts with failures, with successes, failures without an account name; accounts is a lower bound when fails_no_account > 0; empty otherwise)
 ADDR_IPS_HEAD2	# Categories: payload_download_host (named in the injection payload), injection_source (logon request at attempt time, behind NAT the NAT address),
 ADDR_IPS_HEAD3	#   dropper_requester (requests to nsgclient paths; legitimate Linux clients possible), outbound_hit (active connection to an attacker address)
 ADDR_IPS_HEAD4	# Check before building a block list: shared infrastructure (CDN, Cloudflare WARP, proxies, NAT) blocks bystanders too. No RFC 1918 or own addresses.
 ADDR_CUM_HEAD1	# ns_quickcheck_observed_ips.tsv - cumulative address list of this appliance, updated per run. Host %1, since %2, %3 entries, as of %4
-ADDR_CUM_HEAD2	# Columns: kategorie TAB adresse TAB anzahl_zuletzt TAB zuletzt_fenster_h TAB anzahl_max TAB max_fenster_h TAB tage TAB zuerst_gesehen TAB zuletzt_gesehen TAB beobachtung TAB gesperrt (bemerkung|seit; internal, remove before sharing)
+ADDR_CUM_HEAD2	# Columns: kategorie TAB adresse TAB anzahl_zuletzt TAB zuletzt_fenster_h TAB anzahl_max TAB max_fenster_h TAB tage TAB zuerst_gesehen TAB zuletzt_gesehen TAB beobachtung TAB gesperrt (bemerkung|seit; internal, remove before sharing) TAB accounts_max TAB accounts_ok_max (since 18.16: highest account counts of any run; empty on rows from older runs = unknown, not 0)
 ADDR_CUM_HEAD3	# anzahl_zuletzt = hits of the last run in its window (zuletzt_fenster_h hours); anzahl_max = highest value ever seen, with its window. Not a sum: every run reads the same logs again.
 ADDR_CUM_HEAD4	# tage = calendar days on which a run saw the address (several runs per day count once). Files from script versions before 17.28 (sum, runs) are taken over, their old numbers are too high. For clean values delete the file, it rebuilds itself.
 ADDR_CUM_HEAD5	# Categories: payload_download_host, injection_source, dropper_requester, outbound_hit (meaning: README 5.2)

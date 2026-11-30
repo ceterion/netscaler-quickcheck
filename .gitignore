@@ -19,12 +19,20 @@ ns_quickcheck.conf
 ns_quickcheck.whitelist
 ns_quickcheck.rules.custom
 ns_quickcheck.blocked_ips
+ns_quickcheck.trusted_ips
 *.custom
 *.bak_*
 *.apply.*
 # Lauf-Ausgaben und Bundles
 *_ips.tsv
+*_accounts.tsv
+*_logons.tsv
+*_share.tsv
+*_anon.tsv
+*_anon.txt
+*_anon.json
 ns_quickcheck_observed_ips.tsv
+ns_quickcheck_observed_accounts.tsv
 *.zip
 /tmp/
 ns_quickcheck_*_20*.txt
@@ -40,3 +48,8 @@ Thumbs.db
 # Fixtures duerfen Betreiberdateien enthalten (Testdaten, RFC-5737-Adressen)
 !docs/testdata/fixtures/**/ns_quickcheck.rules.custom
 !docs/testdata/fixtures/**/ns_quickcheck.blocked_ips
+!docs/testdata/fixtures/**/ns_quickcheck.trusted_ips
+!docs/testdata/fixtures/**/ns_quickcheck_*_20*.txt
+# internes Regelarchiv und Lint-Ausschlussliste, nicht veroeffentlicht
+/docs/rules-history/
+/docs/release-exclude.txt
