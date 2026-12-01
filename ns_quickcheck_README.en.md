@@ -17,7 +17,7 @@ Which section is for whom: **Operators** (the admin who runs the script): 1 to 7
    chmod 600 ns_quickcheck.sh ns_quickcheck.rules ns_quickcheck.msg.*
    sh ns_quickcheck.sh --lang en
    ```
-3. Read the exit code (`echo $?` right after the run): 0 `OK`, 1 `INVESTIGATE`, 2 `UPDATE` or `FORENSICS_FIRST`, 3 aborted with the reason on stderr (rules file missing, core variable missing, option without value). 1 and 2 are verdicts, not errors. If the run aborts without a `RESULT` line, repeat it with `sh -x ns_quickcheck.sh --no-out 2>/tmp/qc_trace.txt >/tmp/qc_out.txt` and send both files anonymized (`--anon`, section 5.3).
+3. Read the exit code (`echo $?` right after the run): 0 `OK`, 1 `INVESTIGATE`, 2 `UPDATE` or `FORENSICS_FIRST`, 3 aborted with the reason on stderr (rules file missing, core variable missing, option without value), 4 another run is active (run lock, no report). 1 and 2 are verdicts, not errors. If the run aborts without a `RESULT` line, repeat it with `sh -x ns_quickcheck.sh --no-out 2>/tmp/qc_trace.txt >/tmp/qc_out.txt` and send both files anonymized (`--anon`, section 5.3).
 4. Read the header line: `ns_quickcheck 18.1  host=<n>  modus=online  regeln=2026-10-28e`. If it shows `cli=none`, the CLI layer is missing (section 3); the script runs anyway. Below it are the loaded operator files (custom file, blocklist, whitelist), and block 4 lists the log families read with their file counts.
 5. Scroll to the end: `ACTION: OK`, `UPDATE`, `INVESTIGATE` or `FORENSICS_FIRST`. What that means is in section 7, column "Do now".
 6. Before the `RESULT` line you find the external addresses of this run with their status (new or known since) and blocklist status; `coverage=full` in `RESULT` confirms that all core checks had data.
@@ -26,14 +26,14 @@ Which section is for whom: **Operators** (the admin who runs the script): 1 to 7
 A clean run looks like this (offline run against the `clean` fixture from the repo, refreshed by `docs/tools/readme-example.sh` at every release; online the header shows `mode=online` and the logs come from the appliance):
 
 ```
-ns_quickcheck 18.16  host=gw-01  mode=offline  window=72h  rules=2026-11-29  cli=none  2026-11-30 13:55:13 UTC
+ns_quickcheck 18.23  host=gw-01  mode=offline  window=72h  rules=2026-11-29  cli=none  2026-12-01 14:05:51 UTC
   [INFO]  Language en; 0 keys without translation (shown in German)
 Source: /var/nssnapshot/tmp/set
 Whitelist: not present (/var/nssnapshot/ns_quickcheck.whitelist). All findings unfiltered
 
 == 1 Build ==
   [OK]    Build 14.1-73.57 contains all 41 fix(es) for 14.1 from the rules file
-  [INFO]  Last boot: 2026-10-06 12:55 (55 days)
+  [INFO]  Last boot: 2026-10-06 12:55 (56 days)
 
 == 2 Exposure ==
   [OK]    No SAML SP/IdP - SAML-dependent CVEs not relevant
@@ -62,8 +62,8 @@ Open points:
   - Official Citrix IoC scan (Console or Support) as a second opinion if the appliance was exposed before the fix.
 
 
-Created with netscaler-quickcheck 18.16 (rules stand 2026-11-29), Apache 2.0, ceterion AG: ceterion.com/netscaler-quickcheck
-RESULT host=gw-01 build=14.1-73.57 mode=offline cli=none window=72h saml=0 vuln96=0 vuln_open=0 vuln63=0 vuln79=0 isn_open=0 traces=0 mitigation=0 unsaved=0 save_missing=0 compromise=0 red=0 yellow=1 orange=0 blocked_seen=0 trusted_seen=0 shell_sessions=0 shell_suspect=0 crashes=0 new=0 gone=0 lang=en coverage=partial action=INVESTIGATE rules=2026-11-29 script_sha256=0bfd92bff2de906a3cb0992ce9f77c25ce1410944cf60244d1fcd1f60b20e255 rules_sha256=e1e7830f4eb1c4f7db0e47a795a66521e7195a6bd48b050d9dd12dcc2c8f78c5 msg_sha256=e070c43eb921d31c785f960b9ffdd5e098bca21c8a38801c183de05fe1aee02f custom=none custom_sha256=none cve_custom=0 cve_conflict=0 runtime=0s
+Created with netscaler-quickcheck 18.23 (rules stand 2026-11-29), Apache 2.0, ceterion AG: ceterion.com/netscaler-quickcheck
+RESULT host=gw-01 build=14.1-73.57 mode=offline cli=none window=72h saml=0 vuln96=0 vuln_open=0 vuln63=0 vuln79=0 isn_open=0 traces=0 mitigation=0 unsaved=0 save_missing=0 compromise=0 red=0 yellow=1 orange=0 blocked_seen=0 trusted_seen=0 shell_sessions=0 shell_suspect=0 crashes=0 new=0 gone=0 lang=en coverage=partial action=INVESTIGATE rules=2026-11-29 script_sha256=23bc4feb182b8e376c22e77d8247217993ccb85425e5faf3d5aa55d137f21d38 rules_sha256=e1e7830f4eb1c4f7db0e47a795a66521e7195a6bd48b050d9dd12dcc2c8f78c5 msg_sha256=6ae8eac37ef588bad88a876f0b9436a017eaeba6f6dd092d39ba28fe70ae5c27 custom=none custom_sha256=none cve_custom=0 cve_conflict=0 runtime=0s
 ```
 
 The block headings read: 1 Build, 2 Exposure, 3 Mitigation, 4 attack traces, 5 quick compromise check, 6 verdict.
@@ -166,7 +166,8 @@ Removal: `unbind system user ns-quickcheck cp_ns-quickcheck_ro`, `rm system user
 | `ns_quickcheck.whitelist` | next to the script | 600 | keep |
 | `ns_quickcheck.blocked_ips` | next to the script (operator blocklist, 5.4) | 600 | keep |
 | `ns_quickcheck.anon.<host>.map` | next to the rules file, created on the first run | 600 | keep |
-| Reports | `/var/nssnapshot/quickcheck/` | 600 | keep, deleted after `REPORT_KEEP_DAYS` (30) |
+| Reports | `/var/nssnapshot/quickcheck/` | 600 | keep, deleted after `REPORT_KEEP_DAYS` (30); with `REPORT_ARCHIVE=day` packed into one `tar.gz` per day after `REPORT_UNPACKED_HOURS` |
+| Run lock | `/var/nssnapshot/quickcheck/ns_quickcheck.lock/` | 700 | only during a run; holds `pid` and `since` |
 | `ns_quickcheck_observed_ips.tsv` | in the report directory | 600 | keep, never deleted |
 
 Update: replace the two files, check the hash, run once. Everything else stays.
@@ -180,7 +181,12 @@ Optional, next to the script, 600; one line per setting `NAME=value`, missing li
 | `BASE_DIR` | `/var/nssnapshot` | location for reports (`quickcheck/`), secret, working directory |
 | `WORK_BASE` | `$BASE_DIR/tmp`, fallback `/var/tmp` | temporary files and extraction for `--compare`; never `/tmp` |
 | `HOURS` | 72 | log window in hours, like `--hours`; the option wins |
-| `REPORT_KEEP_DAYS` | 30 | deletion of old reports; the cumulative address list is kept |
+| `REPORT_KEEP_DAYS` | 30 | deletion of old reports and day archives; the cumulative address list is kept |
+| `REPORT_ARCHIVE` | empty | `day`: pack the report files of completed days into `ns_quickcheck_<host>_<YYYYMMDD>.tar.gz`, one per day (for frequent runs, e.g. hourly); empty = off |
+| `REPORT_UNPACKED_HOURS` | 48 | runs stay unpacked for at least this long (always whole days) |
+| `REPORT_HTML` | 0 | `1`: additionally write `<report>.html` and its anon version per run (18.22, see 4.3) |
+| `LOCK_MAX_MIN` | 120 | run lock: an older lock counts as stale and is taken over |
+| `OWN_DOMAINS` | empty | own registrable domains, separated by spaces, internal AD domains included (`"company.com company.local"`). Everything below them counts as own and is masked in the anon versions, subdomains included. Entries without a dot, bare endings (`com`, `co.uk`) and addresses are rejected and named in the header |
 | `ACCESS_LOG_MAX_MB` | 200 | upper limit for `httpaccess*` files read, newest first |
 | `CLI_TIMEOUT` | 20 | seconds per `nscli` call |
 | `CLI_USER`, `CLI_SECRET_FILE` | from `ns_snapshot.conf` if the snapshot runs, otherwise here | service user (3.1) |
@@ -234,6 +240,16 @@ echo '45 3 * * * root /bin/sh /var/nssnapshot/ns_quickcheck.sh --compare cron --
 ```
 `--brief` keeps the cron log short; the full report is still written.
 
+**HTML report (18.22).** `REPORT_HTML=1` in `ns_quickcheck.conf` additionally writes `<report>.html` and the anon version `..._anon.html` per run (mode 600). The file is self-contained: header with ACTION and counters, findings at a glance with a jump to the place, then the report line by line, coloured by level, detail lines and address lines expandable, light and dark scheme by system setting. It is produced from the finished text report and contains nothing else. To read it, fetch it from the device (`scp`) and open it locally; do not place it in the appliance's web server. For an existing report afterwards, also off the appliance: `sh ns_quickcheck.sh --html <report.txt>`.
+
+The report contains text from senders (log lines, payloads, account names). Therefore every character from the report is escaped, the file contains no script and no link from report values, and a Content-Security-Policy forbids scripts and any loading. The price: no filter and no search other than the browser's.
+
+Since 18.23 the file carries the ceterion layout: header with the embedded logo, colours of the ceterion palette (navy, red as an accent only), footer with version, rules stand and the address of the project page as the only link. The colours of the findings stay, they carry meaning. The logo is a trademark of ceterion AG and not part of the Apache licence of the toolset.
+
+**Frequent runs (18.17).** An hourly cron writes up to nine files per run, about 216 a day (with `REPORT_HTML=1` eleven, about 264). `REPORT_ARCHIVE=day` in `ns_quickcheck.conf` packs the report files of completed days at the end of a run into `ns_quickcheck_<host>_<YYYYMMDD>.tar.gz`, one per day (mode 600): pack first, check with `tar -tzf` against the number of files, delete the originals only then. If packing fails, the files stay and stderr names the day. The runs of the last `REPORT_UNPACKED_HOURS` (48, always whole days) stay unpacked, so the newest run remains available for the comparison and for tools reading the address list; the cumulative lists are never packed. The selection follows the timestamp in the file name, not the modification time. An archive holds original and anon versions and is therefore not meant for sharing. `REPORT_KEEP_DAYS` deletes the archives as well. Unpack: `tar -xzf ns_quickcheck_<host>_<YYYYMMDD>.tar.gz -C /var/tmp/x`.
+
+**Run lock (18.17).** Only one run per report directory: two runs at the same time (cron and a manual run, or a run that takes longer than the cron interval) would write the same cumulative lists. The second run ends at once with exit code 4 and one line on stderr, without a report and without changing anything. A lock whose process is gone or which is older than `LOCK_MAX_MIN` is taken over; the report says so as an INFO. `--no-out`, `--anon <file>`, `--pin` and `--ki-bundle` do not lock.
+
 ## 5. Usage
 
 Every option that takes a value accepts two forms: `--option value` and `--option=value`. If the value is missing, the script aborts with exit code 3 and a message.
@@ -251,6 +267,7 @@ Every option that takes a value accepts two forms: `--option value` and `--optio
 | `--out` | path | report file; JSON, address list and anon versions next to it | `/var/nssnapshot/quickcheck/ns_quickcheck_<host>_<time>.txt` |
 | `--no-out` | | no report, screen only; no anon files, no address list | |
 | `--anon` | file | anonymize any log excerpt with this appliance's mapping table, output to stdout, nothing else | |
+| `--html` | file | convert an existing text report into an HTML file next to it (`<report>.html`), without a run; needs neither an appliance nor root (18.22) | |
 | `--full` | | everything on screen (the default since 17.2; option kept for scripts) | |
 | `--brief` | | only findings and summary lines on screen; report stays complete; for cron mails | |
 | `--no-cli` | | skip the CLI layer even if a service user is configured (faster; no hit counters, sessions, config diff) | |
@@ -291,6 +308,7 @@ For each run the script writes `ns_quickcheck_<host>_<time>_ips.tsv` to the repo
 | `injection_source` | logon request at the attempt time in the access log | high; behind NAT only the NAT address |
 | `dropper_requester` | requests to nsgclient paths, with count | review: real Linux clients request the same paths |
 | `outbound_hit` | active connection to a known attacker address | high |
+| `blocked_leak` | address from `ns_quickcheck.blocked_ips`, seen again on a day after its block date (18.22; the red finding "block not effective", complete); `count` = events after the block date; not in the share file | high (already blocked by the operator) |
 
 In addition, the script keeps the cumulative list `ns_quickcheck_observed_ips.tsv` per appliance in the same directory, updated with every run and never deleted by the report retention, with eleven columns: `kategorie` (category), `adresse` (address), `anzahl_zuletzt` (hits in the last run), `zuletzt_fenster_h`, `anzahl_max`, `max_fenster_h`, `tage` (calendar days with observations, several runs on one day count once), `zuerst_gesehen` (first seen), `zuletzt_gesehen` (last seen), `beobachtung` (observation), `gesperrt` (blocked: remark and date from the blocklist; internal, remove before passing on). No totals: every run reads the same logs again. The same address can appear in two categories; those are two roles. The terminal line "Adressliste dieses Laufs: n Einträge, davon m neu gegenüber dem Bestand" (address list of this run: n entries, m of them new) is the line an admin acts on: an address that has been requesting dropper paths daily for weeks is a different finding from one that shows up for the first time today.
 
@@ -309,6 +327,8 @@ Own and RFC 1918 addresses are never included. Before building a blocklist, chec
 | Mapping table | `ns_quickcheck.anon.<host>.map` next to the rules file, one per appliance (for host name `gw-frankfurt` it is `ns_quickcheck.anon.gw-frankfurt.map`); permissions 600; grows with every run, substitute names never change; stays on the appliance, never goes into the snapshot set, never into the repo, never to third parties. Deleting it means new substitute names on the next run; old and new anon reports can then no longer be compared |
 | File names | anon reports carry the substitute host: `ns_quickcheck_gw-01_<time>_anon.txt`; the real host appears only in the original and in the table name |
 | `--anon <file>` | any log excerpt or an `ns.conf`, with the same table, for issues, support cases and the research prompt: `sh ns_quickcheck.sh --anon /var/log/ns.log.1 > /var/tmp/ns.log.1.anon`, `sh ns_quickcheck.sh --anon /nsconfig/ns.conf > /var/tmp/ns.conf.anon`; stderr shows how many mappings and secrets were replaced |
+| Own domains (18.20) | What belongs to the operator comes from `OWN_DOMAINS` and from `ns.conf` (FQDN-shaped values: domains, hosts, object names). Each own domain is in the table as kind `reg` (replacement `exdomN.net`): in the dotted spelling the whole name below it is replaced, subdomains included; with `_` or `-` instead of dots, label and ending, also inside attacker values. Accounts in UPN form (`account@domain`) are replaced as a whole. The script does not derive domains of vendors and services (`ANON_PUBLIC_DOM_RE` in the script); entered in `OWN_DOMAINS` they count nevertheless |
+| Host names from log lines (18.20) | The `Host` header of a responder line and the page URL of a CSP report are values chosen by the sender. A name below an own domain or present in `ns.conf` is masked. The report lists the others as an INFO (name, kind of line, count, source address; a CSP report carries no address). With `OWN_DOMAINS` set they count as foreign and stay readable in the anon versions. Without `OWN_DOMAINS` the single name is still masked, because it can be the operator's own public gateway name; a domain rule never results from it. Values of the attacker lists are never masked. Entries of earlier versions for foreign domains stay in the table and no longer take effect |
 | Limits | only recognizes what is in `ns.conf` or is private. Other host names, AD user names in logon lines, public customer IPs in log lines and free text in policy expressions (`HTTP.REQ.URL.CONTAINS("kunde")`) remain in clear text. That is why every anon file carries "Stichprobe vor Weitergabe" (spot check before passing on) in its header |
 | Reading aid | an anon report reads like the original; `obj001` in a responder line is the policy, `theme01` your own theme. If you need the mapping, you have the original |
 
@@ -334,16 +354,27 @@ One line per address or network, fields separated by semicolons (spaces do not m
 | 2 since | for ORANGE | `YYYY-MM-DD`, the day from which the block is effective; empty = only marked | finding lines ("Sperre ab 2026-10-21", blocked since), anon report, address lists |
 | 3 remark | no | internal: where the block is, ticket, colleague, reason | original report (`[Bemerkung: ...]`) and address lists, never anon versions |
 
-Finding text: `203.0.113.126: Sperre ab 2026-10-21 [Bemerkung: ...], letzte Beobachtung 2026-10-20, 12 Request(s)`; in the anon version without the remark part. Lines without a valid IPv4 address are listed in the header line with their line number, lines without a date are counted ("n ohne Datum: nur markiert", n without date: only marked). ACLs of the appliance (`add ns simpleacl`, `add ns acl` with DENY) are added automatically as blocked without a date. Maintenance: enter the firewall's date, not the report's; a lifted block means deleting the line. If the date of an observation cannot be determined (log line without a readable timestamp), the report says so and assesses it as not blocked.
+Finding text: `203.0.113.126: Sperre ab 2026-10-21 [Bemerkung: ...], letzte Beobachtung 2026-10-20, 12 Request(s)`; in the anon version without the remark part. Lines without a valid IPv4 address are listed in the header line with their line number, lines without a date are named since 18.21 in a WARN line of their own with line numbers (20 at most), plus a yellow finding; the run does not abort because of them. ACLs of the appliance (`add ns simpleacl`, `add ns acl` with DENY) are added automatically as blocked without a date. Maintenance: enter the firewall's date, not the report's; a lifted block means deleting the line. If the date of an observation cannot be determined (log line without a readable timestamp), the report says so and assesses it as not blocked.
 
 Effect, as a fourth level ORANGE "abgedeckt" (covered):
 
 | Finding | blocked, observation before the block date | blocked, observation after | not blocked |
 |---|---|---|---|
 | Injection attempt with download host | ORANGE | RED | RED |
-| Dropper requests, dropper search | ORANGE per address ("abgedeckt", with Zu tun: nothing) | YELLOW "Sperre greift nicht" (block not effective) with count and last date | YELLOW or RED |
+| Dropper requests, dropper search | ORANGE per address ("abgedeckt", with Zu tun: nothing) | RED "Sperre greift nicht" (block not effective, see below) | YELLOW or RED |
 | Active connection to an attacker address | RED | RED | RED |
 | Payload file, webshell, backdoor account | RED (a block changes nothing about what is on the appliance) | RED | RED |
+
+**Block not effective (18.21).** If a blocked address appears again on a day after its block date, the report shows it as red, with block date, count, last time and kind of events. Counted is what carries a timestamp: requests in the access log, AAA failures and successes, SSH lines. The finding is at the end of block 4 and replaces the former yellow finding of the dropper search.
+
+| Situation | Level |
+|---|---|
+| Event on a day after the block date | RED |
+| Event only on the block day (the list has no time of day) | YELLOW |
+| Entry without a block date, or appliance ACL from `ns.conf` | YELLOW (before or after the block cannot be decided) |
+| Events only before the block date, address never seen | no finding |
+
+Red does not mean compromised here: the ACTION line becomes at least `INVESTIGATE` (exit 1), with a note line "check the block". If an address is in `trusted_ips` as well, the block list applies. If the file holds a block that sits behind the gateway, the address still reaches the appliance and the finding stays red until the line is right. Codes in the JSON: `BLOCK_LEAK_RED`, `BLOCK_UNSURE_YEL`, `BLOCK_NODATE_YEL`.
 
 Orange counts neither as a trace nor as a sign of compromise. If only orange findings remain, the verdict is `OK` with the note that the next run checks whether the blocks hold. Without a date (appliance ACL, empty field) an address is only marked ("gesperrt, Datum unbekannt: nur markiert", blocked, date unknown: only marked), not covered. Address lists get the column `gesperrt` (`bemerkung|seit`, internal, remove before passing on), RESULT gets the fields `orange=` and `blocked_seen=`, the JSON gets the list `orange` and `blocked` per address.
 

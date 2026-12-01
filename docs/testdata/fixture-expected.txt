@@ -5,7 +5,7 @@ csp:INVESTIGATE:red=1 compromise=0 traces=1
 compromised:FORENSICS_FIRST:vuln96=0 vuln63=1 vuln79=1 vuln_open=11 compromise=1
 eol:UPDATE:vuln96=0 compromise=0
 custom:UPDATE:vuln_open=11 cve_custom=1 cve_conflict=1 compromise=0
-blocked:INVESTIGATE:orange=1 blocked_seen=2 compromise=0 red=0
+blocked:INVESTIGATE:orange=1 blocked_seen=2 compromise=0 red=1
 nologs:INVESTIGATE:coverage=partial compromise=0 red=0
 php2shell:FORENSICS_FIRST:vuln63=1 compromise=1 red=11
 late:OK:yellow=0 red=0 compromise=0
@@ -27,3 +27,6 @@ crash-old:INVESTIGATE:yellow=1 red=0 crashes=4
 core-old:INVESTIGATE:yellow=2 red=0 crashes=4
 anon-short:OK:red=0 yellow=0
 accounts-count:INVESTIGATE:yellow=2 red=0
+inj-inline:INVESTIGATE:red=1 traces=1
+foreign-host:INVESTIGATE:red=1 traces=1
+blocked-leak:INVESTIGATE:red=1 yellow=2 orange=1 compromise=0

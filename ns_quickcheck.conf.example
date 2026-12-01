@@ -28,6 +28,21 @@ REPORT_DIR=/var/nssnapshot/quickcheck
 # Reports aelter als N Tage werden beim naechsten Lauf geloescht
 # Reports older than N days are deleted on the next run
 REPORT_KEEP_DAYS=30
+# Tagesarchive fuer haeufige Laeufe (z. B. stuendlich): day = Reportdateien abgeschlossener Tage je Tag in ein tar.gz im Reportverzeichnis packen; leer = aus
+# Day archives for frequent runs (e.g. hourly): day = pack the report files of completed days into one tar.gz per day in the report directory; empty = off
+REPORT_ARCHIVE=
+# HTML-Report: 1 = je Lauf zusaetzlich <report>.html und die anon-Fassung schreiben (farbig, Details aufklappbar, ohne Script; zum Lesen vom Geraet holen); 0 = aus. Nachtraeglich fuer einen vorhandenen Report: sh ns_quickcheck.sh --html <report.txt>
+# HTML report: 1 = additionally write <report>.html and its anon version per run (coloured, details expandable, no script; fetch it from the device to read it); 0 = off. For an existing report afterwards: sh ns_quickcheck.sh --html <report.txt>
+REPORT_HTML=0
+# So viele Stunden bleiben Laeufe mindestens ungepackt (immer ganze Tage; der juengste Lauf und die kumulierten Listen bleiben stets offen)
+# Runs stay unpacked for at least this many hours (always whole days; the newest run and the cumulative lists always stay unpacked)
+REPORT_UNPACKED_HOURS=48
+# Laufsperre: eine Sperre (ns_quickcheck.lock im Reportverzeichnis), die aelter ist als so viele Minuten, gilt als verwaist und wird uebernommen
+# Run lock: a lock (ns_quickcheck.lock in the report directory) older than this many minutes counts as stale and is taken over
+LOCK_MAX_MIN=120
+# Eigene registrierbare Domains, durch Leerzeichen getrennt, auch interne AD-Domains (z. B. "firma.de firma.local"): alles darunter gilt als eigen und wird in den anon-Fassungen maskiert; Hostnamen aus Logzeilen ausserhalb dieser Domains gelten dann als fremd und bleiben lesbar
+# Own registrable domains, separated by spaces, internal AD domains included (e.g. "company.com company.local"): everything below them counts as own and is masked in the anon versions; host names from log lines outside these domains then count as foreign and stay readable
+OWN_DOMAINS=""
 # Arbeitsverzeichnis fuer Zwischendateien und --compare (Snapshot-Set wird dort entpackt). Leer = $BASE_DIR/tmp, Rueckfall /var/tmp. Nie /tmp: liegt auf NetScaler auf dem kleinen Root-Dateisystem
 # Working directory for temporary files and --compare (the snapshot set is unpacked there). Empty = $BASE_DIR/tmp, fallback /var/tmp. Never /tmp: on NetScaler it is on the small root file system
 WORK_BASE=""

@@ -127,6 +127,8 @@ _cl=$(awk '/^#? ?[A-Z_]+=/ { if (!(p1 ~ /^# / && p2 ~ /^# /)) print NR": "$0 } {
 [ -z "$_cl" ] || { echo "release.sh: FAIL: ns_quickcheck.conf.example: Parameter ohne zwei Kommentarzeilen (de, en):" >&2; echo "$_cl" | sed 's/^/  /' >&2; exit 1; }
 # Sequenz (18.6): zwei Laeufe hintereinander mit --out (Vergleich, Kontendateien, kumulierte Listen, JSON mit code, anon-Fassungen)
 sh docs/tools/refseq.sh check || exit 1
+# Laufsperre und Tagesarchive (18.17)
+sh docs/tools/runtest.sh || exit 1
 # Laufzeit (18.6): synthetische Fixture mit 2000 Adressen und 50.000 AAA-Zeilen; ueber PERF_MAX_S Sekunden ist ein FAIL
 _pf=$(mktemp -d); sh docs/tools/genperf.sh "$_pf/fx" >/dev/null 2>&1; cp ns_quickcheck.rules "$_pf/r"; chmod 600 "$_pf/r"
 _p0=$(date +%s); ( cd "$_pf" && sh "$OLDPWD/ns_quickcheck.sh" --from "$_pf/fx" --rules "$_pf/r" --hours 1000000 --out "$_pf/o.txt" >/dev/null 2>&1 ) || true; _p1=$(date +%s); rm -rf "$_pf"

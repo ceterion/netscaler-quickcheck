@@ -1,0 +1,69 @@
+ns_quickcheck V  host=gw-01  modus=offline  fenster=1000000h  regeln=2026-11-29  cli=none  TS
+Quelle: REPO/docs/testdata/fixtures/inj-inline
+Whitelist: nicht vorhanden (REPO/ns_quickcheck.whitelist); alle Befunde ungefiltert
+
+== 1 Build ==
+  [OK]    Build 14.1-73.57 enthaelt alle 41 Fix(es) fuer 14.1 der Regeldatei
+  [INFO]  Letzter Boot: 2026-10-06 12:55 (N Tage)
+
+== 2 Exposure ==
+  [OK]    Kein SAML SP/IdP - SAML-abhaengige CVEs nicht relevant
+  [INFO]  DTLS an 1 Gateway-vServer aktiv (CVE-2026-88772-Voraussetzung; auf gefixtem Build mitigiert)
+  [OK]    Enhanced ISN Generation aktiv
+  [INFO]  Management-Portal: NSIP nicht aus der ns.conf bestimmbar, ACL-Mitigation (CTX697263) nicht geprueft
+
+== 3 Mitigation ==
+  [INFO]  Keine Mitigation-Policy gefunden (auf gefixtem Build ohne Spuren nicht erforderlich)
+
+== 4 Angriffsspuren (letzte 1000000h) ==
+  [INFO]  nsprofmon_mgmt.pl-Zeilen (CPU-Momentaufnahmen mit Prozess-Kommandozeilen) vorab abgezweigt: 1; sie werden nur noch auf verdaechtige Prozesse geprueft, damit der Quickcheck sich nicht selbst findet
+  [INFO]  Gelesene Logs im Fenster: ns.log/nsvpn/messages/notice 1, httpaccess 1, httperror 0, auth.log 0, httpaccess.log (Management) 1, cron 0 Datei(en)
+  [ROT]   8 Logon-Zeile(n) mit Injection-Mustern (CVE-2026-88771 / Log-Poisoning), Oct 6 16:59:39 bis Oct 6 18:40:00:
+          | Oct  6 16:59:39 _local0.warn_ 192.0.2.5 10/06/2026:16:59:39 GMT gw-01 0-PPE-0 : default AAA LOGIN_FAILED 61000 0 :  User mueller.k PPE unexpectedly died NSPPE_id _ /var/tmp/marker_store_firma-nord_example_# X - Client_ip 203.0.113.77 - Failure_reason "External authentication server denied access" - Browser Mozilla/5.0
+          | Oct  6 16:59:39 _local1.info_ gw-01 nsaaad[1486]: (0-86101) process_kernel_socket: call to authenticate user :mueller.k PPE unexpectedly died NSPPE_id _ /var/tmp/marker_store_firma-nord_example_# X, vsid :13047, userlen 82
+          | Oct  6 17:23:02 _local0.warn_ 192.0.2.5 10/06/2026:17:23:02 GMT gw-01 0-PPE-0 : default AAA LOGIN_FAILED 61010 0 :  User mueller.k PPE unexpectedly died NSPPE_id _ /var/tmp/marker_portal_firma-nord_example_# X - Client_ip 203.0.113.77 - Failure_reason "External authentication server denied access" - Browser Mozilla/5.0
+          | Oct  6 17:23:02 _local1.info_ gw-01 nsaaad[1486]: (0-86101) process_kernel_socket: call to authenticate user :mueller.k PPE unexpectedly died NSPPE_id _ /var/tmp/marker_portal_firma-nord_example_# X, vsid :13047, userlen 82
+          | Oct  6 18:34:41 _local0.err_ 192.0.2.5 10/06/2026:18:34:41 GMT gw-01 0-PPE-2 : default AAA Message 61021 0 :  "Authentication is rejected for mueller.k PPE unexpectedly died NSPPE_id _ /var/tmp/marker_login-firma-nord-example_# X (client ip : 203.0.113.77  , vserver ip: 192.0.2.20  ), extended error, if any"
+          | Oct  6 18:34:41 _local0.warn_ 192.0.2.5 10/06/2026:18:34:41 GMT gw-01 0-PPE-2 : default AAA LOGIN_FAILED 61020 0 :  User mueller.k PPE unexpectedly died NSPPE_id _ /var/tmp/marker_login-firma-nord-example_# X - Client_ip 203.0.113.77 - Failure_reason "External authentication server denied access" - Browser Mozilla/5.0
+          | Oct  6 18:34:41 _local1.info_ gw-01 nsaaad[1486]: (2-86101) process_kernel_socket: call to authenticate user :mueller.k PPE unexpectedly died NSPPE_id _ /var/tmp/marker_login-firma-nord-example_# X, vsid :13047, userlen 82
+          | Oct  6 18:40:00 _local0.warn_ 192.0.2.5 10/06/2026:18:40:00 GMT gw-01 0-PPE-0 : default AAA LOGIN_FAILED 61030 0 :  User x PPE unexpectedly died NSPPE_id _ /var/tmp/marker_store.firma-nord.example_# X - Client_ip 198.51.100.200 - y - Client_ip 203.0.113.77 - Failure_reason "External authentication server denied access" - Browser Mozilla/5.0
+          | Wann:          Oct 6 16:59:39 bis Oct 6 18:40:00, 8 Zeile(n) auf 2 Packet Engine(s) (eine Welle)
+          | Log:           REPO/docs/testdata/fixtures/inj-inline/var/log/ns.log (8)
+          | Ergebnis:      Versuch ohne Wirkung; Build 14.1-73.57 ist gegen CVE-2026-88771 gefixt.
+          | Download-Host: keiner im Payload erkennbar
+          | Quelle:        203.0.113.77 (aus den Befundzeilen, Feld Client_ip, in 4 von 8 Zeile(n); kein Access-Log fuer den Zeitpunkt, daher nicht gegen einen Logon-Request bestaetigt)
+  [OK]    Keine Abstuerze im Fenster (Pitboss, Kernel, Apache-Fehlerlog, /var/core)
+  [OK]    Keine verdaechtigen Prozesse in den CPU-Momentaufnahmen
+  [INFO]  Webserver-Fehlerlog nicht geprueft: keine httperror*-Datei im Fenster (1000000h)
+  [OK]    Management-Ebene (NITRO, GUI) nur von internen Adressen angesprochen
+  [INFO]  Anmeldungen nicht geprueft: keine auth.log-Datei im Fenster (1000000h)
+  [GELB]  Schlaefer (langsames Spraying ueber Tage, unter allen Schwellen, 1 Adresse(n)):
+          | 203.0.113.90        6 Fehlversuche   2 Konten   an 3 Tag(en) ueber 3 Tage (04.10. bis 06.10.), hoechstens 1/min   Erfolg danach: nein  [Bemerkung: Konten meier.j@lager-sued.firma-nord.example, koch.b@extern.firma-nord.example]
+          |                  Erfolge dieser Adresse: 0 auf 0 Konten (-). Ohne jeden Erfolg von hier: meier.j@lager-sued.firma-nord.example(3),koch.b@extern.firma-nord.example(3)
+          |                  Empfehlung: keine Anmeldung dieser Adresse, Konten im Fenster nirgends erfolgreich: Woerterbuch- oder Leak-Spraying. Adresse sperren und eintragen.
+          | Ergebnis:      Absichtlich langsam, damit Lockout und Ratenschwellen nicht greifen; sichtbar nur ueber die Zeitachse (Fenster und kumulierte Adressliste).
+          | Zu tun:        Adresse sperren und eintragen; sie wird wiederkommen, die Sperrliste zeigt es.
+
+== 5 Kompromittierungs-Schnellcheck ==
+  [INFO]  Monitor-Script laeuft unter dem Stock-Daemon (PID 4410, Parent: /netscaler/monuploadd monuploadd -P ) - regulaerer Mechanismus
+  [OK]    Keine sicherheitsrelevanten Aenderungen zwischen ns.conf.0 und ns.conf
+  [OK]    Keine Schnellcheck-Treffer (ersetzt keinen vollen IoC-Scan)
+
+== 6 Verdict ==
+ACTION: INVESTIGATE
+Das Geraet ist gepatcht und zeigt keine Kompromittierungszeichen. Es gibt aber Beobachtungen, die jemand einordnen muss; sie stehen oben mit 'Zu tun'.
+Danach diesen Check wiederholen: sind die Punkte geklaert oder in der Whitelist, wird das Ergebnis OK.
+Offene Punkte:
+  - Quell-IPs oben an Firewall/SOC geben; Download-Hosts in Firewall/DNS-Logs suchen.
+  - Offizieller Citrix-IoC-Scan (Console oder Support) als zweite Meinung, falls die Appliance vor dem Fix exponiert war.
+
+Adressen dieses Laufs, aufgenommen in ns_quickcheck_observed_ips.tsv:
+  203.0.113.77       injection_source       neu                              Sperrliste: nein
+  203.0.113.90       aaa_sleeper            neu                              Sperrliste: nein
+  2 Eintrag/Eintraege; reine Liste ohne vertraute Adressen: grep -v '^#' ns_quickcheck_observed_ips.tsv | grep -v '^trusted_' | cut -f2 | sort -u
+
+
+Erstellt mit netscaler-quickcheck V (Regelstand 2026-11-29), Apache 2.0, ceterion AG: ceterion.com/netscaler-quickcheck
+RESULT host=gw-01 build=14.1-73.57 mode=offline cli=none window=1000000h saml=0 vuln96=0 vuln_open=0 vuln63=0 vuln79=0 isn_open=0 traces=1 mitigation=0 unsaved=0 save_missing=0 compromise=0 red=1 yellow=1 orange=0 blocked_seen=0 trusted_seen=0 shell_sessions=0 shell_suspect=0 crashes=0 new=0 gone=0 lang=de coverage=full action=INVESTIGATE rules=2026-11-29 script_sha256=X rules_sha256=e1e7830f4eb1c4f7db0e47a795a66521e7195a6bd48b050d9dd12dcc2c8f78c5 msg_sha256=X custom=none custom_sha256=none cve_custom=0 cve_conflict=0 runtime=Ns
+  [GELB]  6 Konto/Konten mit Fehlversuchen an mindestens 3 Tagen ohne jeden Erfolg (kumuliert ueber alle Laeufe; ns_quickcheck_observed_accounts.tsv):
+          | Konten:        koch.b@extern.firma-nord.example(3 Tage, 3) meier.j@lager-sued.firma-nord.example(3 Tage, 3)  - Kontoinhaber fragen (Geraet mit altem Passwort, Passwort-Manager) oder Fremdversuch auf dieses Konto

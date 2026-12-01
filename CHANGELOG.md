@@ -2,6 +2,34 @@
 
 English summary. The German version [CHANGELOG.de.md](CHANGELOG.de.md) is leading and carries the full detail per version; this file is brought in line at the latest with each release. Full release notes per release: `docs/releases/` (also the text of the GitHub release). The rule changelog `ns_quickcheck.rules.changelog.md` is kept in German only.
 
+## v18.23 (2026-12-01)
+
+HTML report in the ceterion layout: header with the embedded logo, colours of the ceterion palette, footer with version, rules stand and project address. Finding colours and protection (escaping, no script, Content-Security-Policy) unchanged; text report, JSON and lists unchanged.
+
+## v18.22 (2026-12-01)
+
+HTML report: `REPORT_HTML=1` additionally writes `<report>.html` and the anon version per run, `--html <file>` converts an existing text report. Coloured by level, findings at a glance, details expandable; every character from the report escaped, no script, Content-Security-Policy. New category `blocked_leak` in the run list and the cumulative list: every address of the red finding "block not effective", complete; not in the share file.
+
+## v18.21 (2026-12-01)
+
+Block not effective: an address from `ns_quickcheck.blocked_ips` that appears again on a day after its block date is a red finding, across all sources with a timestamp (access log, AAA, SSH) instead of only yellow in the dropper search. Yellow on the block day and without a block date. Entries without a date are named in the header as WARN with line numbers, plus a yellow finding; no abort. ACTION becomes at least `INVESTIGATE`. New codes `BLOCK_LEAK_RED`, `BLOCK_UNSURE_YEL`, `BLOCK_NODATE_YEL`; `TRACE_DROP_BLOCK_LEAK_YEL` is gone.
+
+## v18.20 (2026-12-01)
+
+Own and foreign host names: new parameter `OWN_DOMAINS`; own domains only from `OWN_DOMAINS` and `ns.conf`, never from log lines. Host names from CSP reports and responder lines that are not own are listed as an INFO (name, kind of line, count, source address); with `OWN_DOMAINS` they stay readable in the anon versions, without it the single name is still masked. Entries of earlier versions for foreign domains no longer take effect.
+
+## v18.19 (2026-12-01)
+
+Anonymizer after the operator run of 18.18: registrable operator domains as their own kind `reg` in the mapping table (18.18 built no rule when the name was already there as an object name), FQDN-shaped object names count, the whole name including subdomains is replaced in the dotted spelling, accounts in UPN form as a whole. Check anon reports of 18.18 and older before sharing.
+
+## v18.18 (2026-12-01)
+
+Injection source from the finding lines (field `Client_ip`) when the access log for that time is missing; only lines with exactly one such field count. Anonymizer: FQDNs also in the spellings with `_` or `-` instead of dots, anywhere in a line, plus names under the operator's registrable domain. Check older anon reports with injection findings before sharing.
+
+## v18.17 (2026-12-01)
+
+Run lock: one run per report directory, a second run ends with exit code 4 and no report; stale locks are taken over after `LOCK_MAX_MIN`. Day archives for frequent runs (`REPORT_ARCHIVE=day`, default off): report files of completed days packed into one `tar.gz` per day, checked before the originals are deleted; runs of the last `REPORT_UNPACKED_HOURS` and the cumulative lists stay unpacked.
+
 ## v18.16 (2026-11-30)
 
 Address lists with `konten`, `konten_ok`, `fehl_ohne_konto` per AAA address (run list) and `konten_max`, `konten_ok_max` (cumulative); columns appended, old rows stay readable; for the sleeper decision of the block script (one account is never spraying). Failures without an account name no longer count as an account.

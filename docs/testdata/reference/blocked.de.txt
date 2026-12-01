@@ -25,13 +25,13 @@ Whitelist: nicht vorhanden (REPO/ns_quickcheck.whitelist); alle Befunde ungefilt
   [ORANGE] Requests auf Dropper-Transportpfade von gesperrten Adressen - abgedeckt:
           | 198.51.100.44: Sperre ab 2026-10-22 [Bemerkung: INC-1 Fixture, Sperre nach dem letzten Request (abgedeckt)], letzte Beobachtung 2026-10-21, 4 Request(s)
           | Zu tun: nichts; der naechste Lauf zeigt, ob die Sperre haelt.
-  [GELB]  Sperre greift nicht: gesperrte Adresse(n) erreichen die Appliance weiterhin nach dem Sperrdatum:
-          | 198.51.100.45: Sperre ab 2026-10-15 [Bemerkung: INC-2 Fixture, Sperre vor den Requests (greift nicht)], aber 1 Request(s) im Fenster, letzter am 2026-10-21
-          | Zu tun: Firewall-Regel und Pfad pruefen (Sperre vor oder hinter dem Gateway, IPv6, anderer Weg, NAT-Adresse gesperrt statt Quelle).
   [INFO]  Webserver-Fehlerlog nicht geprueft: keine httperror*-Datei im Fenster (1000000h)
   [OK]    Management-Ebene (NITRO, GUI) nur von internen Adressen angesprochen
   [INFO]  Anmeldungen nicht geprueft: keine auth.log-Datei im Fenster (1000000h)
   [OK]    Keine Gateway-Anmeldefehler im Fenster
+  [ROT]   Sperre greift nicht: 1 gesperrte Adresse(n) erreichen die Appliance nach ihrem Sperrdatum erneut:
+          | 198.51.100.45    Sperre ab 2026-10-15 [Bemerkung: INC-2 Fixture, Sperre vor den Requests (greift nicht)]: 1 Ereignis(se) nach dem Sperrdatum, zuletzt 2026-10-21 03:15 (1 Request(s))
+          | Zu tun: Sperre pruefen. Ist die Regel vorhanden und aktiv, ist ihre Laufzeit abgelaufen, sitzt sie vor oder hinter dem Gateway? Auch moeglich: IPv6, anderer Weg, NAT-Adresse gesperrt statt Quelle, falsches Datum in ns_quickcheck.blocked_ips.
 
 == 5 Kompromittierungs-Schnellcheck ==
   [INFO]  Monitor-Script laeuft unter dem Stock-Daemon (PID 4410, Parent: /netscaler/monuploadd monuploadd -P ) - regulaerer Mechanismus
@@ -44,12 +44,14 @@ Das Geraet ist gepatcht und zeigt keine Kompromittierungszeichen. Es gibt aber B
 Danach diesen Check wiederholen: sind die Punkte geklaert oder in der Whitelist, wird das Ergebnis OK.
 Offene Punkte:
   - Offizieller Citrix-IoC-Scan (Console oder Support) als zweite Meinung, falls die Appliance vor dem Fix exponiert war.
+HINWEIS: Gesperrte Adressen erreichen die Appliance nach ihrem Sperrdatum (Befund Sperre greift nicht). Sperre pruefen: Regel, Laufzeit, Weg.
 
 Adressen dieses Laufs, aufgenommen in ns_quickcheck_observed_ips.tsv:
   198.51.100.44      dropper_requester      neu                              Sperre ab 2026-10-22
+  198.51.100.45      blocked_leak           neu                              Sperre ab 2026-10-15
   198.51.100.45      dropper_requester      neu                              Sperre ab 2026-10-15
-  2 Eintrag/Eintraege; reine Liste ohne vertraute Adressen: grep -v '^#' ns_quickcheck_observed_ips.tsv | grep -v '^trusted_' | cut -f2 | sort -u
+  3 Eintrag/Eintraege; reine Liste ohne vertraute Adressen: grep -v '^#' ns_quickcheck_observed_ips.tsv | grep -v '^trusted_' | cut -f2 | sort -u
 
 
 Erstellt mit netscaler-quickcheck V (Regelstand 2026-11-29), Apache 2.0, ceterion AG: ceterion.com/netscaler-quickcheck
-RESULT host=gw-01 build=14.1-73.57 mode=offline cli=none window=1000000h saml=0 vuln96=0 vuln_open=0 vuln63=0 vuln79=0 isn_open=0 traces=0 mitigation=0 unsaved=0 save_missing=0 compromise=0 red=0 yellow=1 orange=1 blocked_seen=2 trusted_seen=0 shell_sessions=0 shell_suspect=0 crashes=0 new=0 gone=0 lang=de coverage=full action=INVESTIGATE rules=2026-11-29 script_sha256=X rules_sha256=e1e7830f4eb1c4f7db0e47a795a66521e7195a6bd48b050d9dd12dcc2c8f78c5 msg_sha256=X custom=none custom_sha256=none cve_custom=0 cve_conflict=0 runtime=Ns
+RESULT host=gw-01 build=14.1-73.57 mode=offline cli=none window=1000000h saml=0 vuln96=0 vuln_open=0 vuln63=0 vuln79=0 isn_open=0 traces=0 mitigation=0 unsaved=0 save_missing=0 compromise=0 red=1 yellow=0 orange=1 blocked_seen=2 trusted_seen=0 shell_sessions=0 shell_suspect=0 crashes=0 new=0 gone=0 lang=de coverage=full action=INVESTIGATE rules=2026-11-29 script_sha256=X rules_sha256=e1e7830f4eb1c4f7db0e47a795a66521e7195a6bd48b050d9dd12dcc2c8f78c5 msg_sha256=X custom=none custom_sha256=none cve_custom=0 cve_conflict=0 runtime=Ns

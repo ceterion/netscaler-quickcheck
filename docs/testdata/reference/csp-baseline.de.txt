@@ -19,6 +19,8 @@ Whitelist: nicht vorhanden (REPO/ns_quickcheck.whitelist); alle Befunde ungefilt
   [INFO]  nsprofmon_mgmt.pl-Zeilen (CPU-Momentaufnahmen mit Prozess-Kommandozeilen) vorab abgezweigt: 1; sie werden nur noch auf verdaechtige Prozesse geprueft, damit der Quickcheck sich nicht selbst findet
   [INFO]  Gelesene Logs im Fenster: ns.log/nsvpn/messages/notice 1, httpaccess 1, httperror 0, auth.log 0, httpaccess.log (Management) 1, cron 0 Datei(en)
   [INFO]  CSP-Reports der Logon-Seite ohne Payload im Fenster: 12 (Browser-Erweiterungen, Fremdscripte; Grundlast, kein Befund); haeufigste blockierte Quellen: inline (12) 
+  [INFO]  1 Hostname(n) in CSP-Reports und Responder-Zeilen nicht einzuordnen (nicht in ns.conf und unter keiner Domain der Config): Werte des Absenders, ohne Bewertung. Ohne OWN_DOMAINS wird der einzelne Name im anon-Report maskiert, weil er Ihr oeffentlicher Gateway-Name sein kann; mit OWN_DOMAINS (ns_quickcheck.conf) gelten die uebrigen als fremd und bleiben lesbar:
+          | gateway.example.net  CSP-Report  12 Zeile(n)  Quelle: -
   [OK]    Keine Injection-Muster in Logon-Zeilen der letzten 1000000h
   [OK]    Keine Abstuerze im Fenster (Pitboss, Kernel, Apache-Fehlerlog, /var/core)
   [OK]    Keine verdaechtigen Prozesse in den CPU-Momentaufnahmen

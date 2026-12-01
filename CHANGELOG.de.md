@@ -2,6 +2,34 @@
 
 Deutsch und führend. Englische Fassung: [CHANGELOG.md](CHANGELOG.md), spätestens zum Release nachgezogen. Release Notes je Release (englisch, zugleich Text des GitHub-Releases): `docs/releases/`. Das Regel-Changelog `ns_quickcheck.rules.changelog.md` wird nur deutsch geführt.
 
+## v18.23 (2026-12-01)
+
+HTML-Report im ceterion-Layout: Kopf mit eingebettetem Logo, Farben der ceterion-Palette, Fuß mit Version, Regelstand und Projektadresse. Befundfarben und Schutz (Maskierung, kein Script, Content-Security-Policy) unverändert; Text-Report, JSON und Listen unverändert.
+
+## v18.22 (2026-12-01)
+
+HTML-Report: `REPORT_HTML=1` schreibt je Lauf zusätzlich `<report>.html` und die anon-Fassung, `--html <datei>` wandelt einen vorhandenen Text-Report um. Farbig nach Stufe, Befunde im Überblick, Details aufklappbar; jedes Zeichen aus dem Report maskiert, kein Script, Content-Security-Policy. Neue Kategorie `blocked_leak` in Laufliste und kumulierter Liste: jede Adresse des roten Befunds "Sperre greift nicht", vollständig; nicht in der Share-Datei.
+
+## v18.21 (2026-12-01)
+
+Sperre greift nicht: Tritt eine Adresse aus `ns_quickcheck.blocked_ips` an einem Tag nach ihrem Sperrdatum erneut auf, ist das ein roter Befund, über alle Quellen mit Zeitstempel (Access-Log, AAA, SSH) statt bisher nur als Gelb in der Dropper-Suche. Am Sperrtag und ohne Sperrdatum Gelb. Einträge ohne Datum nennt der Kopf als WARN mit Zeilennummern, dazu ein gelber Befund; kein Abbruch. ACTION wird mindestens `INVESTIGATE`. Neue Codes `BLOCK_LEAK_RED`, `BLOCK_UNSURE_YEL`, `BLOCK_NODATE_YEL`; `TRACE_DROP_BLOCK_LEAK_YEL` entfällt.
+
+## v18.20 (2026-12-01)
+
+Eigene und fremde Hostnamen: neuer Parameter `OWN_DOMAINS`; eigene Domains nur noch aus `OWN_DOMAINS` und `ns.conf`, nie aus Logzeilen. Hostnamen aus CSP-Reports und Responder-Zeilen, die nicht eigen sind, nennt der Report als INFO (Name, Zeilenart, Anzahl, Quelladresse); mit `OWN_DOMAINS` bleiben sie in den anon-Fassungen lesbar, ohne den Parameter wird der einzelne Name weiter maskiert. Einträge früherer Versionen für fremde Domains wirken nicht mehr.
+
+## v18.19 (2026-12-01)
+
+Anonymisierer nach dem Betreiber-Lauf von 18.18: registrierbare Betreiber-Domains als eigene Art `reg` in der Zuordnungstabelle (griff in 18.18 nicht, wenn der Name dort schon als Objektname stand), FQDN-förmige Objektnamen zählen mit, in der Punkt-Schreibweise wird der ganze Name samt Subdomains ersetzt, Konten in UPN-Form als Ganzes. anon-Reports aus 18.18 und älter vor Weitergabe prüfen.
+
+## v18.18 (2026-12-01)
+
+Injection-Quelle aus den Befundzeilen (Feld `Client_ip`), wenn das Access-Log für den Zeitpunkt fehlt; nur Zeilen mit genau einem solchen Feld zählen. Anonymisierer: FQDNs auch in den Schreibweisen mit `_` oder `-` statt Punkt und überall in der Zeile, dazu Namen unter der registrierbaren Betreiber-Domain. Ältere anon-Reports mit Injection-Befunden vor Weitergabe prüfen.
+
+## v18.17 (2026-12-01)
+
+Laufsperre: je Reportverzeichnis nur ein Lauf, ein zweiter endet mit Exit 4 ohne Report; verwaiste Sperren werden nach `LOCK_MAX_MIN` übernommen. Tagesarchive für häufige Läufe (`REPORT_ARCHIVE=day`, Vorgabe aus): Reportdateien abgeschlossener Tage je Tag in ein `tar.gz`, geprüft vor dem Löschen der Originale; Läufe der letzten `REPORT_UNPACKED_HOURS` und die kumulierten Listen bleiben offen.
+
 ## v18.16 (2026-11-30)
 
 Adresslisten mit `konten`, `konten_ok`, `fehl_ohne_konto` je AAA-Adresse (Laufliste) und `konten_max`, `konten_ok_max` (kumuliert); Spalten angehängt, alte Zeilen bleiben lesbar; für die Schläfer-Entscheidung des Sperr-Scripts (ein Konto ist nie Spraying). Fehlversuche ohne Kontonamen zählen nicht mehr als Konto.

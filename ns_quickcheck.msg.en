@@ -13,6 +13,9 @@ TAG_RESULT	RESULT
 # --- HDR: Kopf, Blockueberschriften, anon-Hinweise
 HDR_CFG_FROM_SNAPSHOT_CONF	cli_user from ns_snapshot.conf
 HDR_CRLF_FIXED	Windows line endings (CR) removed while reading: %1; please save the files with LF (tr -d '\r')
+HDR_LOCK_STALE	Stale run lock taken over: the run with PID %1 was no longer running or the lock was older than %2 min (LOCK_MAX_MIN); an earlier run did not end cleanly
+HDR_OWN_DOMAINS	OWN_DOMAINS: %1 own domain(s) from ns_quickcheck.conf; names below them count as own and are masked in the anon report
+HDR_OWN_DOMAINS_BAD	OWN_DOMAINS: not accepted: %1 (a registrable domain such as company.com is expected, not a bare ending and not an address)
 HDR_CFG_FROM_QUICKCHECK_CONF	cli_user from ns_quickcheck.conf
 HDR_CVE_CONFLICT_COND_FRAG	%1 %2 (same fix, condition rules file %3, custom %4);
 HDR_CVE_CONFLICT_FIX_FRAG	%1 %2 (rules file fix %3, custom fix %4);
@@ -34,8 +37,9 @@ HDR_TRUSTED_EXPIRED_FRAG	, %1 expired and skipped
 HDR_TRUSTED_LIST	Trusted list: %1 entry/entries (ns_quickcheck.trusted_ips)%2. Trusted addresses appear as [TRUST], impact findings stay red
 HDR_TRUSTED_BAD_LINES	Trusted list: line(s) %1 skipped (no IPv4 address; format: address ; until ; note)
 HDR_TRUSTED_AND_BLOCKED	%1 is in trusted_ips and in the block list. The block list wins
-HDR_BLOCKED_LIST	Block list: %1 entry/entries (ns_quickcheck.blocked_ips and appliance ACLs). Findings for blocked addresses before the block date become ORANGE (covered)%2
-HDR_BLOCKED_NODATE_FRAG	; %1 without date: marked only. For ORANGE, enter the block date (YYYY-MM-DD) as the second field
+HDR_BLOCKED_LIST	Block list: %1 entry/entries (ns_quickcheck.blocked_ips and appliance ACLs). Findings for blocked addresses before the block date become ORANGE (covered)
+HDR_BLOCKED_NODATE_WARN	Block list: %1 entry/entries without a block date (line(s) %2%3): marked only, no ORANGE, no check after the block date. Enter the date (YYYY-MM-DD) as the second field
+HDR_BLOCKED_NODATE_MORE_FRAG	 and %1 more
 HDR_BLOCKED_BAD_LINES	Block list: line(s) %1 skipped (no IPv4 address; format: address ; since ; note)
 HDR_IOC_INACTIVE	Rules file format 2: %1 indicator line(s) inactive (source pending or marked for removal)
 HDR_OFFLINE_SOURCE	Source: %1
@@ -148,6 +152,13 @@ TRACE_CSP_TODO2_DET	               2. Source from the firewall: count connection
 TRACE_CSP_TODO3_DET	               3. Cross-check in the access log (while not rotated): zcat -f /var/log/httpaccess.log* | grep -aE '%1' | awk '{print $1}' | sort | uniq -c | sort -rn | head
 TRACE_CSP_TODO4_DET	               4. Without a commission: block the address, add it to ns_quickcheck.blocked_ips (remark: scanner, Burp pattern); abuse report only after step 1. No action on the appliance needed, the payload was not executed.
 TRACE_CSP_BASE_INFO	CSP reports of the logon page without payload in the window: %1 (browser extensions, foreign scripts; baseline, not a finding); most frequent blocked sources: %2
+TRACE_HOST_FOREIGN_INFO	%1 foreign host name(s) in CSP reports and responder lines: values chosen by the sender, not rated, not masked in the anon report. If a name is yours, add its domain to OWN_DOMAINS (ns_quickcheck.conf):
+TRACE_HOST_UNKNOWN_INFO	%1 host name(s) in CSP reports and responder lines cannot be classified (not in ns.conf and under no domain of the configuration): values chosen by the sender, not rated. Without OWN_DOMAINS the single name is masked in the anon report, because it can be your public gateway name; with OWN_DOMAINS (ns_quickcheck.conf) the others count as foreign and stay readable:
+TRACE_HOST_FOREIGN_ROW	%1  %2  %3 line(s)  source: %4%5
+TRACE_HOST_FOREIGN_MORE	and %1 more
+TRACE_HOST_TYPE_CSP_FRAG	CSP report
+TRACE_HOST_TYPE_RESP_FRAG	responder
+TRACE_HOST_IN_RULES_FRAG	  (in rules file)
 ADDR_SRC_CSP	httpaccess POST to the CSP report path at the time of a scanner payload
 TRACE_INJ_RED	%1 logon line(s) with injection patterns (CVE-2026-88771 / log poisoning), %2 to %3:
 TRACE_INJ_SRC_LINES_FRAG	%1  in %2 of %3 line(s)
@@ -171,6 +182,7 @@ TRACE_SRC_WEAK_FRAG	, weak
 TRACE_INJ_SRC_RESPONDER_DET	Source:        %1 (from the responder line, %2)%3%4%5
 TRACE_SRC_SAME_AS_DLHOST_FRAG	, same as the download host (loads from itself)
 TRACE_INJ_SRC_ACCESS_DET	Source:        %1, %2%3 (behind NAT only the NAT address)%4%5
+TRACE_INJ_SRC_INLINE_DET	Source:        %1 (from the finding lines, field Client_ip, %2; no access log for that time, so not confirmed against a logon request)%3%4
 TRACE_INJ_SRC_UNKNOWN_RESP_DET	Source:        unknown. The responder rejected the request before the web server, the access log does not have it, and the policy logs no client address (README 15, Howto Responder-Quelle)
 TRACE_INJ_SRC_UNKNOWN_NOREQ_DET	Source:        unknown. No logon request in the access log at attempt time (log for that time rotated, or the clocks differ by more than 14h)
 TRACE_INJ_SRC_UNKNOWN_NOLOG_DET	Source:        unknown. No access log in the window
@@ -225,9 +237,21 @@ TRACE_NO_ACCESSLOG	Dropper requests, probing sources and injection sources not c
 TRACE_DROP_COVERED_ORG	Requests to dropper transport paths from blocked addresses - covered:
 TRACE_DROP_COVERED_DET	%1: %2, last seen %3, %4 request(s)
 TRACE_DROP_COVERED_TODO_DET	To do: nothing. The next run shows whether the block holds.
-TRACE_DROP_BLOCK_LEAK_YEL	Block not effective: blocked address(es) still reach the appliance after the block date:
-TRACE_DROP_BLOCK_LEAK_DET	%1: %2, but %3 request(s) in the window, the last on %4
-TRACE_DROP_BLOCK_LEAK_TODO_DET	To do: check the firewall rule and the path (block before or behind the gateway, IPv6, another route, NAT address blocked instead of the source).
+BLOCK_LEAK_RED	Block not effective: %1 blocked address(es) reach the appliance again after their block date:
+BLOCK_LEAK_ROW	%1 blocked since %2%3: %4 event(s) after the block date, the last at %5 (%6)
+BLOCK_MORE_DET	and %1 more address(es); shown are the 20 with the most events
+BLOCK_LEAK_TODO_DET	To do: check the block. Does the rule exist and is it active, has its lifetime expired, does it sit before or behind the gateway? Also possible: IPv6, another route, NAT address blocked instead of the source, wrong date in ns_quickcheck.blocked_ips.
+BLOCK_UNSURE_YEL	%1 blocked address(es) seen in the window, before or after the block cannot be decided (%2 on the block day, %3 without a block date):
+BLOCK_UNSURE_DAY_ROW	%1 blocked since %2%3: %4 event(s) on the block day, the last at %5 (%6). The block list has no time of day
+BLOCK_UNSURE_NODATE_ROW	%1 blocked without a date%2%3: %4 event(s), the last at %5 (%6)
+BLOCK_UNSURE_ACL_ROW	%1 appliance ACL from ns.conf, without a date%2%3: %4 event(s), the last at %5 (%6)
+BLOCK_UNSURE_TODO_DET	To do: enter the block date in ns_quickcheck.blocked_ips. If the address returns on a day after the block date, the finding becomes red.
+BLOCK_NODATE_YEL	Block list: %1 entry/entries without a block date (line(s) %2%3)
+BLOCK_NODATE_TODO_DET	To do: add the date (YYYY-MM-DD) as the second field. Without a date no finding becomes ORANGE, and whether the block is effective cannot be checked for these addresses.
+BLOCK_KIND_ACC_FRAG	request(s)
+BLOCK_KIND_AAA_FAIL_FRAG	AAA failure(s)
+BLOCK_KIND_AAA_OK_FRAG	AAA success(es)
+BLOCK_KIND_SSH_FRAG	SSH line(s)
 TRACE_DROP_NODATE_DET	Observation date not determinable for: %1(coverage by the block not verifiable, rated as unblocked)
 TRACE_DROP_HUNT_RED	Requests to dropper transport paths (nsgclient packages): dropper search or source IP with an injection line, not a client:
 TRACE_DROP_HUNT_DET	Dropper search, not a client: %1(more than two different package names from one address or command characters in the query string). To do: block the addresses, add them to the custom file as a field finding, report to SOC.
@@ -459,11 +483,13 @@ VERDICT_INV_IOC_SCAN	  - Official Citrix IoC scan (Console or Support) as a seco
 VERDICT_OK_COVERED	Build fixed, no signs of compromise. %1 finding(s) covered by blocks (ORANGE above). The next run checks whether the blocks hold.
 VERDICT_OK	Build fixed, no traces in the window, no quick check hits. Next check after the next bulletin or when something looks odd.
 VERDICT_SAVE_MISSING_NOTE	NOTE: ns.conf is still from build %1. Before the next reboot: save ns config (otherwise changes since the upgrade are lost).
+VERDICT_BLOCK_LEAK_NOTE	NOTE: Blocked addresses reach the appliance after their block date (finding Block not effective). Check the block: rule, lifetime, path.
 VERDICT_HA_PEER	HA-PEER: check %1 as well: sh %2/%3 --hours %4
 # --- ADDR: Adressliste im Report, Beobachtungstexte, Koepfe der Adresslisten
 ADDR_SRC_INJ_LINE	ns.log injection line
 ADDR_SRC_LOGON_AT_ATTEMPT	httpaccess logon request at attempt time
 ADDR_SRC_RESPONDER_LINE	ns.log responder line from IP
+ADDR_SRC_INJ_CLIENT_FIELD	ns.log injection line, field Client_ip
 ADDR_SRC_CRASH_TRIGGER	request before crash of %1 (120 s window, rough match)
 ADDR_SRC_DROPPER	httpaccess DROPPER_PATH_RE
 ADDR_SRC_WEBSHELL_200	httpaccess webshell path 200
@@ -490,13 +516,13 @@ ADDR_BLOCKED_SINCE	blocked since %1
 ADDR_RUN_LIST_TOTAL	  %1 entry/entries. Plain list without trusted addresses: grep -v '^#' ns_quickcheck_observed_ips.tsv | grep -v '^trusted_' | cut -f2 | sort -u
 ADDR_IPS_HEAD1	# observed external addresses of this run, summarized per category: kategorie TAB adresse TAB anzahl TAB beobachtung TAB gesperrt (bemerkung|seit from ns_quickcheck.blocked_ips or netscaler ACL; internal, remove before sharing) TAB accounts TAB accounts_ok TAB fails_no_account (AAA categories only: distinct accounts with failures, with successes, failures without an account name; accounts is a lower bound when fails_no_account > 0; empty otherwise)
 ADDR_IPS_HEAD2	# Categories: payload_download_host (named in the injection payload), injection_source (logon request at attempt time, behind NAT the NAT address),
-ADDR_IPS_HEAD3	#   dropper_requester (requests to nsgclient paths; legitimate Linux clients possible), outbound_hit (active connection to an attacker address)
+ADDR_IPS_HEAD3	#   dropper_requester (requests to nsgclient paths; legitimate Linux clients possible), outbound_hit (active connection to an attacker address), blocked_leak (blocked address seen again after its block date, 18.22)
 ADDR_IPS_HEAD4	# Check before building a block list: shared infrastructure (CDN, Cloudflare WARP, proxies, NAT) blocks bystanders too. No RFC 1918 or own addresses.
 ADDR_CUM_HEAD1	# ns_quickcheck_observed_ips.tsv - cumulative address list of this appliance, updated per run. Host %1, since %2, %3 entries, as of %4
 ADDR_CUM_HEAD2	# Columns: kategorie TAB adresse TAB anzahl_zuletzt TAB zuletzt_fenster_h TAB anzahl_max TAB max_fenster_h TAB tage TAB zuerst_gesehen TAB zuletzt_gesehen TAB beobachtung TAB gesperrt (bemerkung|seit; internal, remove before sharing) TAB accounts_max TAB accounts_ok_max (since 18.16: highest account counts of any run; empty on rows from older runs = unknown, not 0)
 ADDR_CUM_HEAD3	# anzahl_zuletzt = hits of the last run in its window (zuletzt_fenster_h hours); anzahl_max = highest value ever seen, with its window. Not a sum: every run reads the same logs again.
 ADDR_CUM_HEAD4	# tage = calendar days on which a run saw the address (several runs per day count once). Files from script versions before 17.28 (sum, runs) are taken over, their old numbers are too high. For clean values delete the file, it rebuilds itself.
-ADDR_CUM_HEAD5	# Categories: payload_download_host, injection_source, dropper_requester, outbound_hit (meaning: README 5.2)
+ADDR_CUM_HEAD5	# Categories: payload_download_host, injection_source, dropper_requester, outbound_hit, blocked_leak (meaning: README 5.2)
 ADDR_CUM_HEAD6	# Check before building a block list: shared infrastructure (CDN, Cloudflare WARP, proxies, NAT) blocks bystanders too. Contains no own and no RFC 1918 address.
 ADDR_CUM_HEAD7	# Plain address list without trusted addresses (category trusted_*): grep -v '^#' ns_quickcheck_observed_ips.tsv | grep -v '^trusted_' | cut -f2 | sort -u
 ADDR_RUN_SUMMARY	Address list of this run: %1_ips.tsv (%2 entries, %3 of them new against the existing list, %4 address(es) on the block list; cumulated since %5: %6 addresses in ns_quickcheck_observed_ips.tsv)
@@ -506,6 +532,13 @@ SHARE_HEAD	# ns_quickcheck share %1  as of %2  source ns_quickcheck  (no applian
 SHARE_FILES	Address lists anon: %1 and %2. Share file for ceterion (after review): %3
 # --- FOOT: Fusszeile und Dateihinweise
 FOOT_CREATED	Created with netscaler-quickcheck %1 (rules stand %2), Apache 2.0, ceterion AG: ceterion.com/netscaler-quickcheck
+HTML_OVERVIEW_HEAD	Findings at a glance
+HTML_NO_FINDINGS	No red or yellow findings.
+HTML_DETAILS_FRAG	%1 detail line(s)
+HTML_ADDR_ROWS_FRAG	%1 address line(s)
+HTML_REPORT_HEAD	Report
+HTML_SOURCE_NOTE	HTML version of %1. Content as in the text report, line by line; details and address lines can be expanded. The file contains no script and loads nothing.
+HTML_WRITTEN_NOTE	HTML report written: %1
 ACC_HEAD	# Accounts of this run with failed attempts, ns_quickcheck %1, %2, %3; lage = advice A-G of the address (see report), - = none
 LOGON_HEAD	# Logon events of this run, ns_quickcheck %1, %2, %3; ergebnis fail|ok|factor_ok|factor_fail; konto normalized, konto_roh as in the log
 ACC_CUM_HEAD	# Accounts cumulated over all runs, %1, as of %2; events counted once (last_epoch); never deleted
@@ -514,6 +547,9 @@ ACC_NEVER_OK_DET	Accounts:      %1 - ask the account owners (device with a stale
 FOOT_ACCOUNTS	Accounts: %1 (%2 accounts)  Logons: %3  cumulative: %4 (%5 accounts)  each with an _anon copy
 FOOT_ACCOUNTS_NOANON	Accounts: %1 (%2 accounts)  Logons: %3  cumulative: %4 (%5 accounts)  internal; anonymized on demand: sh %6 --anon <file> > <file>_anon.tsv
 FOOT_FILES	Report: %1  JSON: %2 (defanged)  anon: %3 and %4 (for sharing)
+FOOT_HTML	HTML:   %1  anon: %2
+FOOT_ARCHIVE_DONE	Archived: %1 report file(s) of %2 day(s) to %3/ns_quickcheck_%4_<YYYYMMDD>.tar.gz (REPORT_ARCHIVE=day; runs of the last %5 h stay unpacked)
+FOOT_ARCHIVE_FAIL	Archiving of day %1 failed (%2); the report files of that day stay unpacked
 # --- PIN: --pin-Ausgabe
 PIN_HEAD	# Pin lines for ns_quickcheck.whitelist (%1 under %2), created %3 by ns_quickcheck %4. Diff against the previous version first, then take over the lines
 PIN_SCOPE_ALL	all files
@@ -524,6 +560,8 @@ ERR_PIN_NEEDS_PATH	ERROR: %1 needs a path: %2 <directory or file>
 ERR_OPT_NEEDS_VALUE	ERROR: %1 needs a value: %2 <value> or %3=<value>
 ERR_OPT_UNKNOWN	Unknown option: %1
 ERR_HOURS_NOT_NUMBER	--hours needs a number
+ERR_LOCK_ACTIVE	Another run is active (PID %1, since %2, lock %3); this run ends without a report, exit code 4. A stale lock is taken over after %4 min (LOCK_MAX_MIN)
+ERR_ARCHIVE_VALUE	REPORT_ARCHIVE=%1 is unknown (allowed: day or empty); nothing archived
 ERR_RULES_UNREADABLE	ERROR: rules file not readable: %1
 ERR_RULES_WRITABLE	ERROR: rules file is group/world-writable: %1
 ERR_CUSTOM_WRITABLE	WARN: custom file is group/world-writable and is ignored: %1
@@ -536,6 +574,8 @@ ERR_NOT_ROOT	ERROR: online mode must run as root
 ERR_NSCONF_UNREADABLE	ERROR: ns.conf not readable: %1
 ERR_REPORT_NOT_WRITABLE	WARN: report file not writable: %1
 ERR_ANON_FILE_UNREADABLE	ERROR: --anon: file not readable: %1
+ERR_HTML_FILE_UNREADABLE	ERROR: --html: file not readable: %1
+ERR_HTML_FAILED	WARN: HTML report not created: %1 (text report and JSON are complete)
 ERR_ANON_SUMMARY	anonymized: %1 mappings, %2 secrets masked. Spot-check before sharing, especially free text in policy names and expressions
 ERR_BLOCKED_WRITABLE	WARN: block list is group/world-writable and is ignored: %1
 ERR_TRUSTED_WRITABLE	WARN: trusted list is group/world-writable and is ignored: %1

@@ -16,7 +16,7 @@
 # NetScaler ADC / Gateway - Sicherheits-Triage auf der Appliance: ein Lauf, ein Verdict. Entstanden fuer CTX697096,
 # CTX697174 und CTX697191, gebaut fuer die Bulletins danach.
 #
-# Version : 18.16 (2026-11-30)
+# Version : 18.23 (2026-12-01)
 # Autor   : ceterion AG, Jens Miltenberger
 # Plattform: NetScaler 13.1 / 14.1 (FreeBSD), /bin/sh. Offline auch Linux/macOS/WSL.
 # Dateien : ns_quickcheck.conf (optional), ns_quickcheck.rules, ns_quickcheck.whitelist (optional)
@@ -43,6 +43,8 @@
 #                                                 beliebigen Logauszug mit der Zuordnungstabelle dieser Appliance
 #                                                 anonymisieren (Ausgabe auf stdout), fuer Issues und den Recherche-Prompt
 #   sh ns_quickcheck.sh --anon=/var/tmp/auszug.txt    gleiche Option in der Schreibweise mit Gleichheitszeichen
+#   sh ns_quickcheck.sh --html <report.txt>   vorhandenen Text-Report als HTML-Datei daneben schreiben (farbig, ohne Script);
+#                                                 im Lauf: REPORT_HTML=1 in ns_quickcheck.conf
 #   sh ns_quickcheck.sh --blocked /pfad/ns_quickcheck.blocked_ips   Sperrliste an anderem Ort (Vorgabe: neben dem Script)
 #   sh ns_quickcheck.sh --anon /nsconfig/ns.conf > /var/tmp/ns.conf.anon   ns.conf fuer Support oder Issue: Geheimnisse werden ***
 #   sh ns_quickcheck.sh --from /pfad          offline gegen entpackte Archive 1 (+3)
@@ -54,6 +56,9 @@
 #   sh ns_quickcheck.sh --lang en             englische Ausgabe (Katalog ns_quickcheck.msg.en neben dem Script; Config LANG_QC)
 #   sh ns_quickcheck.sh --pin <verzeichnis>   Pin-Zeilen fuer die Whitelist (Code-Dateien, --pin-all alle Dateien)
 #
+# Exit-Codes: 0 OK, 1 INVESTIGATE, 2 UPDATE/FORENSICS_FIRST, 3 Abbruch (Grund auf stderr), 4 ein anderer Lauf ist aktiv
+# (Laufsperre ns_quickcheck.lock im Reportverzeichnis; kein Report, nichts veraendert).
+#
 # Reihenfolge der Konfiguration: Defaults, ns_snapshot.conf (nur CLI_*), ns_quickcheck.conf,
 # Kommandozeile. Jede Datei nur, wenn root-owned und nicht group/world-writable.
 #
@@ -61,6 +66,13 @@
 # Exit-Codes: 0 OK, 1 INVESTIGATE, 2 UPDATE oder FORENSICS_FIRST, 3 Fehler
 #
 # Changelog: eine Zeile je Version; Details, Hashes und Teststatus in docs/releases/v<version>.md (ab 17.29)
+#   18.23  2026-12-01 HTML-Report im ceterion-Layout (Logo eingebettet, Palette, Kopf und Fuss) docs/releases/v18.23.md
+#   18.22  2026-12-01 HTML-Report (REPORT_HTML=1, --html <datei>), Kategorie blocked_leak in den Adresslisten docs/releases/v18.22.md
+#   18.21  2026-12-01 Sperre greift nicht als Rot ueber alle Quellen (Access-Log, AAA, SSH), Sperrliste ohne Datum als WARN und Gelb docs/releases/v18.21.md
+#   18.20  2026-12-01 OWN_DOMAINS; Betreiber-Domains nur aus Config und OWN_DOMAINS, fremde Hostnamen aus Logzeilen als INFO und unmaskiert docs/releases/v18.20.md
+#   18.19  2026-12-01 Anonymisierer: Betreiber-Domain als eigene Tabellenart, FQDN-foermige Objektnamen, ganzer Name unter der Domain, Konten in UPN-Form docs/releases/v18.19.md
+#   18.18  2026-12-01 Injection-Quelle aus den Befundzeilen, wenn das Access-Log fehlt; Anonymisierer: FQDNs mit _ oder - statt Punkt und Namen unter der Betreiber-Domain docs/releases/v18.18.md
+#   18.17  2026-12-01 Laufsperre (ein Lauf je Reportverzeichnis, Exit 4), Tagesarchive der Reportdateien (REPORT_ARCHIVE=day) docs/releases/v18.17.md
 #   18.16  2026-11-30 Adresslisten mit Kontozahlen je AAA-Adresse (konten, konten_ok, fehl_ohne_konto; kumuliert konten_max) docs/releases/v18.16.md
 #   18.15  2026-11-29 Regelstand 2026-11-29 (Quellkommentar RELEASED_14_1), Doku-Nachzug, Namens- und Changelog-Lints docs/releases/v18.15.md
 #   18.14  2026-11-27 Regelstand 2026-11-27 (CVE-IDs CTX697305 korrigiert, CVE_ALIAS), kurze Hostnamen im Anonymisierer, Changelog als Einzeiler docs/releases/v18.14.md
@@ -157,7 +169,7 @@
 PATH=/netscaler:/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin; export PATH
 LC_ALL=C; export LC_ALL
 umask 077
-VERSION="18.16"; RULES_MIN="2026-10-23"   # aeltere Regeldateien laufen, aber Pruefungen ohne ihre Variablen entfallen
+VERSION="18.23"; RULES_MIN="2026-10-23"   # aeltere Regeldateien laufen, aber Pruefungen ohne ihre Variablen entfallen
 SELF="$0"; case "$SELF" in /*) ;; *) SELF="$(pwd)/$SELF" ;; esac
 SELFDIR=$(cd "$(dirname "$SELF")" 2>/dev/null && pwd || dirname "$SELF")
 BASE_DIR=/var/nssnapshot
@@ -167,6 +179,11 @@ WORK_BASE=""            # Arbeitsverzeichnis fuer Zwischendateien und --compare;
 HOURS=72
 REPORT_DIR="$BASE_DIR/quickcheck"
 REPORT_KEEP_DAYS=30
+REPORT_ARCHIVE=""       # day = Reportdateien abgeschlossener Tage je Tag in ein tar.gz packen (18.17, fuer stuendliche Laeufe); leer = aus
+REPORT_HTML=0           # 1 = je Lauf zusaetzlich einen HTML-Report schreiben (18.22): <report>.html und die anon-Fassung, farbig, Details aufklappbar
+REPORT_UNPACKED_HOURS=48  # so lange bleiben Laeufe mindestens ungepackt (immer ganze Tage; der juengste Lauf und die kumulierten Listen bleiben stets offen)
+LOCK_MAX_MIN=120        # Laufsperre: eine Sperre, die aelter ist, gilt als verwaist und wird uebernommen
+OWN_DOMAINS=""          # eigene registrierbare Domains des Betreibers, durch Leerzeichen getrennt, auch interne AD-Domains (18.20): alles darunter gilt als eigen und wird im anon-Report maskiert
 LINE_MAX=400            # Zeichen je Logzeile in Terminal und Report; 0 = ungekuerzt
 AAA_FAIL_IP=5           # Gateway-Anmeldefehler: ab so vielen Fehlversuchen von einer Adresse im Fenster Gelb
 LOG_CACHE_MAX_MB=500    # ns.log-Familie und messages einmal entpackt im Arbeitsordner halten, wenn die Archive zusammen kleiner sind (Laufzeit)
@@ -211,7 +228,7 @@ CRLF_FIXED=""
 # crlf_read <datei>: Inhalt ohne Wagenruecklauf (Windows-Zeilenenden in Betreiberdateien), merkt sich die Datei fuer den Kopf
 crlf_has() { grep -q "$(printf '\r')" "$1" 2>/dev/null; }
 CFG_NOTE_KEY=""
-FROM=""; COMPARE=""; OUTFILE=""; NO_OUT=0; ANON_FILE=""; FULL=1; DO_CLI=1; CONF_FILE=""; KI_BUNDLE=0
+FROM=""; COMPARE=""; OUTFILE=""; NO_OUT=0; ANON_FILE=""; HTML_FILE=""; FULL=1; DO_CLI=1; CONF_FILE=""; KI_BUNDLE=0
 
 # --- Config-Schichtung ---------------------------------------------------------
 safe_file() { [ -f "$1" ] && perl -e '@s=stat($ARGV[0]) or exit 1; exit(($s[4]==0 && !($s[2] & 022)) ? 0 : 1)' "$1"; }
@@ -250,11 +267,11 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --lang) [ $# -ge 2 ] && [ -n "$2" ] || { echo "ERROR: --lang braucht einen Wert: de oder en" >&2; exit 3; }; LANG_OPT="$2"; shift ;;
     --pin|--pin-all) [ $# -ge 2 ] && [ -n "$2" ] || { echo "$(msg ERR_PIN_NEEDS_PATH "$1" "$1")" >&2; exit 3; }; PIN_PATH="$2"; [ "$1" = "--pin-all" ] && PIN_ALL=1; shift ;;
-    --hours|--from|--compare|--testlog|--rules|--whitelist|--blocked|--trusted|--conf|--out|--anon)
+    --hours|--from|--compare|--testlog|--rules|--whitelist|--blocked|--trusted|--conf|--out|--anon|--html)
       [ $# -ge 2 ] && [ -n "$2" ] || { echo "$(msg ERR_OPT_NEEDS_VALUE "$1" "$1" "$1")" >&2; exit 3; }
       case "$1" in
         --hours) HOURS="$2" ;; --from) FROM="$2" ;; --compare) COMPARE="$2" ;; --testlog) TESTLOG="$2" ;;
-        --rules) RULES_FILE="$2" ;; --whitelist) WHITELIST_FILE="$2" ;; --blocked) BLOCKED_FILE="$2" ;; --trusted) TRUSTED_FILE="$2" ;; --conf) ;; --out) OUTFILE="$2" ;; --anon) ANON_FILE="$2" ;;
+        --rules) RULES_FILE="$2" ;; --whitelist) WHITELIST_FILE="$2" ;; --blocked) BLOCKED_FILE="$2" ;; --trusted) TRUSTED_FILE="$2" ;; --conf) ;; --out) OUTFILE="$2" ;; --anon) ANON_FILE="$2" ;; --html) HTML_FILE="$2" ;;
       esac; shift ;;
     --hours=*)   HOURS="${1#--hours=}" ;;
     --from=*)    FROM="${1#--from=}" ;;
@@ -268,6 +285,7 @@ while [ $# -gt 0 ]; do
     --out=*)     OUTFILE="${1#--out=}" ;;
     --no-out)    NO_OUT=1 ;;
     --anon=*)    ANON_FILE="${1#--anon=}" ;;
+    --html=*)    HTML_FILE="${1#--html=}" ;;
     --full)      FULL=1 ;;
     --brief)     FULL=0 ;;
     --no-cli)    DO_CLI=0 ;;
@@ -406,6 +424,8 @@ if [ -n "$FROM" ]; then
   NSCONF="$ROOT/flash/nsconfig/ns.conf"; [ -f "$NSCONF" ] || NSCONF="$ROOT/nsconfig/ns.conf"
   STATE="$ROOT/state"; META="$ROOT/manifest/meta.tsv"; MANIFEST="$ROOT/manifest/files.tsv"
   DO_CLI=0
+elif [ -n "$HTML_FILE" ]; then
+  MODE=offline; ROOT=""; NSCONF=/dev/null; STATE=""; META=""; MANIFEST=""; DO_CLI=0   # --html <datei>: reine Umwandlung, ohne Appliance und ohne root
 else
   [ -d /netscaler ] || { echo "$(msg ERR_NOT_NETSCALER)" >&2; exit 3; }
   [ "$(id -u)" -eq 0 ] || { echo "$(msg ERR_NOT_ROOT)" >&2; exit 3; }
@@ -471,8 +491,122 @@ msg_raw() { eval "printf '%s' \"\${MSG_$1:-}\""; }
 # Kennung als Spaltenfeld: auf 8 Zeichen aufgefuellt, ab 8 Zeichen ein Leerzeichen dahinter (entspricht der Ausgabe bis 17.44)
 tagf() { _t=$(msg "$1"); _l=${#_t}; if [ "$_l" -ge 8 ]; then printf '  %s ' "$_t"; else printf '  %-8s' "$_t"; fi; }
 
+# --- HTML-Report (18.22): der fertige Text-Report als eine in sich geschlossene HTML-Datei, Zeile fuer Zeile umgesetzt ---
+# Der Report enthaelt Text von Absendern (Logzeilen, Payloads, Kontonamen). Deshalb: jedes Zeichen aus dem Report wird
+# maskiert, die Datei enthaelt kein Script und keinen Link aus Reportwerten, und eine Content-Security-Policy verbietet
+# Scripts und jedes Nachladen. Einklappen laeuft ueber <details>. Kennungen beider Kataloge werden erkannt.
+# Layout seit 18.23 nach der ceterion-Palette (Navy 213258, Rot D0103A nur als Akzent, neutrale Flaechen E8EBF3); die Befundfarben
+# bleiben, weil sie Bedeutung tragen. Das Logo ist als SVG eingebettet (Marke der ceterion AG, nicht Teil der Apache-Lizenz);
+# sein kleines eingebettetes Bild braucht img-src data:, geladen wird weiterhin nichts. Einziger Link: die feste Projektadresse im Fuss.
+html_report() {
+  T_OK="$(msg_raw TAG_OK)" T_INFO="$(msg_raw TAG_INFO)" T_WARN="$(msg_raw TAG_WARN)" T_YEL="$(msg_raw TAG_YELLOW)" T_RED="$(msg_raw TAG_RED)" T_ORG="$(msg_raw TAG_ORANGE)" T_TRU="$(msg_raw TAG_TRUST)" \
+  T_ACT="$(msg_raw TAG_ACTION)" T_RES="$(msg_raw TAG_RESULT)" L_OVER="$(msg_raw HTML_OVERVIEW_HEAD)" L_NONE="$(msg_raw HTML_NO_FINDINGS)" L_DET="$(msg_raw HTML_DETAILS_FRAG)" \
+  L_NOTE="$(msg_raw HTML_SOURCE_NOTE)" L_ADDR="$(msg_raw HTML_ADDR_ROWS_FRAG)" L_REP="$(msg_raw HTML_REPORT_HEAD)" HL="${MSG_LANG:-de}" SRCNAME="$(basename "$1")" perl -e '
+    my %cls=("[OK]"=>"ok","[INFO]"=>"info","[WARN]"=>"warn","[GELB]"=>"yel","[YELLOW]"=>"yel","[ROT]"=>"red","[RED]"=>"red","[ORANGE]"=>"org","[TRUST]"=>"tru");
+    $cls{$ENV{T_OK}}="ok"; $cls{$ENV{T_INFO}}="info"; $cls{$ENV{T_WARN}}="warn"; $cls{$ENV{T_YEL}}="yel"; $cls{$ENV{T_RED}}="red"; $cls{$ENV{T_ORG}}="org"; $cls{$ENV{T_TRU}}="tru";
+    my $act=$ENV{T_ACT} || "ACTION"; my $res=$ENV{T_RES} || "RESULT";
+    sub e { my $s=shift; $s="" unless defined $s; $s =~ s/[^\t\x20-\x7e\x80-\xff]/./g; $s =~ s/&/&amp;/g; $s =~ s/</&lt;/g; $s =~ s/>/&gt;/g; $s =~ s/"/&quot;/g; $s =~ s/\x27/&#39;/g; return $s }
+    sub lbl { my ($t,$v)=@_; my $i=index($t,"%1"); return $i < 0 ? e($t) : e(substr($t,0,$i)).e($v).e(substr($t,$i+2)) }
+    open(my $in, "<", $ARGV[0]) or exit 1; my @L=<$in>; close $in; chomp @L; s/\r$// for @L;
+    my (@n,$cur,$head,%kv,$action);
+    for my $l (@L) {
+      if ($l =~ /^          \| ?(.*)$/) { if ($cur) { push @{$cur->{d}}, $1 } else { $cur={t=>"pre",d=>[$1]}; push @n,$cur } next }
+      $cur=undef;
+      if ($l =~ /^\s*$/) { next }
+      if ($l =~ /^== (.*) ==$/) { push @n,{t=>"h",x=>$1}; next }
+      if ($l =~ /^  (\[[A-Z]+\])\s+(.*)$/ && $cls{$1}) { $cur={t=>"f",c=>$cls{$1},tag=>$1,x=>$2,d=>[]}; push @n,$cur; next }
+      if ($l =~ /^\Q$act\E: (\S+)/) { $action=$1; push @n,{t=>"act",x=>$l,a=>$1}; next }
+      if ($l =~ /^\Q$res\E /) { for my $p (split / /, $l) { $kv{$1}=$2 if $p =~ /^([^=]+)=(.*)$/ } push @n,{t=>"res",x=>$l}; next }
+      if ($l =~ /^  (\d+\.\d+\.\d+\.\d+)\s+(\S+)\s+(.*)$/) { if (@n && $n[-1]{t} eq "tab") { push @{$n[-1]{r}}, [$1,$2,$3] } else { push @n,{t=>"tab",r=>[[$1,$2,$3]]} } next }
+      if (!defined $head && $l =~ /^ns_quickcheck \S+ +host=/) { $head=$l; next }
+      push @n,{t=>"p",x=>$l} }
+    $action=$kv{action} unless defined $action; $action="" unless defined $action;
+    my %ac=(FORENSICS_FIRST=>"red",UPDATE=>"red",INVESTIGATE=>"yel",OK=>"ok"); my $acl=$ac{$action} || "info";
+    my ($nr,$ny,$no)=(0,0,0); my $id=0; my @ov;
+    for my $x (@n) { next unless $x->{t} eq "f"; $nr++ if $x->{c} eq "red"; $ny++ if $x->{c} eq "yel"; $no++ if $x->{c} eq "org";
+      if ($x->{c} eq "red" || $x->{c} eq "yel") { $x->{id}="f".(++$id); push @ov,$x } }
+    my $host=defined $kv{host} ? $kv{host} : ""; ($host)=($head =~ /host=(\S+)/) if $host eq "" && defined $head; $host="" unless defined $host;
+    my $css=q~:root{--bg:#fff;--fg:#2f2f30;--mut:#747678;--line:#cad2e3;--card:#e8ebf3;--navy:#213258;--acc:#d0103a;--hd:#213258;--red:#b3261e;--redb:#fdecea;--yel:#8a5a00;--yelb:#fff4d6;--org:#b4500a;--orgb:#ffeeda;--ok:#1b6e3c;--okb:#e7f5ec;--info:#3d5a80;--infob:#eef2f7;--warn:#7a4b00;--warnb:#fff0cc;--tru:#5b3a8c;--trub:#f1eaf9}
+@media (prefers-color-scheme:dark){:root{--bg:#12151c;--fg:#e4e7eb;--mut:#9aa4b1;--line:#2b3550;--card:#1a2030;--hd:#cad2e3;--red:#ff8a80;--redb:#3a1c1a;--yel:#ffd166;--yelb:#3a3016;--org:#ffb070;--orgb:#3a2714;--ok:#7bd69a;--okb:#16301f;--info:#9db8dc;--infob:#1c2530;--warn:#ffcf70;--warnb:#3a3016;--tru:#c9a8f5;--trub:#2a2038}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:1180px;margin:0 auto;padding:18px 20px 40px}h2{font-size:16px;margin:26px 0 8px;padding-bottom:4px;color:var(--hd);border-bottom:2px solid var(--line)}
+.top{display:flex;align-items:center;gap:18px;background:#fff;border-radius:8px 8px 0 0;padding:10px 16px;border-bottom:3px solid var(--navy);position:relative;margin-bottom:12px}
+.top:after{content:"";position:absolute;left:0;bottom:-3px;width:128px;height:3px;background:var(--acc)}.top .lg{flex:0 0 auto;display:block}
+.top h1{font-size:19px;margin:0;color:var(--navy);font-weight:700}.top .hn{color:#747678;font-size:13px}
+.foot{margin-top:26px;border-top:3px solid var(--navy);padding-top:8px;color:var(--mut);font-size:12px;position:relative}.foot:before{content:"";position:absolute;left:0;top:-3px;width:128px;height:3px;background:var(--acc)}.foot a{color:var(--hd)}
+.mono,pre,.p,table{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px}.hl{color:var(--mut);overflow-wrap:anywhere;margin-bottom:14px}
+.tiles{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 16px}.tile{border:1px solid var(--line);border-radius:8px;padding:8px 14px;background:var(--card);min-width:96px}
+.tile b{display:block;font-size:20px}.tile span{color:var(--mut);font-size:12px}
+.f{display:flex;gap:10px;align-items:flex-start;border-left:4px solid var(--line);padding:5px 10px;margin:3px 0;border-radius:0 6px 6px 0;overflow-wrap:anywhere}
+.tg{flex:0 0 auto;font:700 11px/1.6 ui-monospace,Menlo,Consolas,monospace;padding:0 7px;border-radius:10px;border:1px solid currentColor;min-width:62px;text-align:center}
+.red{border-color:var(--red);background:var(--redb)}.red .tg,.tile.red b{color:var(--red)}.yel{border-color:var(--yel);background:var(--yelb)}.yel .tg,.tile.yel b{color:var(--yel)}
+.org{border-color:var(--org);background:var(--orgb)}.org .tg,.tile.org b{color:var(--org)}.ok{border-color:var(--ok)}.ok .tg,.tile.ok b{color:var(--ok)}
+.info{border-color:var(--info)}.info .tg{color:var(--info)}.warn{border-color:var(--warn);background:var(--warnb)}.warn .tg{color:var(--warn)}.tru{border-color:var(--tru);background:var(--trub)}.tru .tg{color:var(--tru)}
+.red>.x,.yel>.x{font-weight:600}details{margin:0 0 6px 18px}summary{cursor:pointer;color:var(--mut);font-size:12px;padding:2px 0}
+pre{margin:2px 0 8px;padding:8px 10px;background:var(--card);border:1px solid var(--line);border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere}
+.p{white-space:pre-wrap;overflow-wrap:anywhere;margin:2px 0}.act{font-weight:700;font-size:15px;padding:8px 12px;margin:6px 0;border-radius:6px;border-left:6px solid}
+ol.ov{margin:0 0 6px;padding-left:22px}ol.ov li{margin:3px 0}ol.ov a{color:inherit}ol.ov .tg{display:inline-block;margin-right:6px}
+table{border-collapse:collapse;margin:4px 0 10px}td{padding:1px 14px 1px 0;vertical-align:top}tr:nth-child(even){background:var(--card)}
+@media print{body{font-size:11px}.tile{background:none}details{margin-left:8px}}~;
+    my $csp="default-src \x27none\x27; style-src \x27unsafe-inline\x27; img-src data:; base-uri \x27none\x27; form-action \x27none\x27";
+    my $logo=q~<svg class="lg" role="img" aria-label="ceterion" width="96" height="40" viewBox="20 34 214 89" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:space="preserve" xmlns:serif="http://www.serif.com/" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2;"><g id="Ebene-1" serif:id="Ebene 1"><path d="M183.465,62.599c-1.46,-12.154 -9.287,-22.365 -21.719,-22.365c-13.842,-0 -23.779,13.041 -23.779,13.041c0,-0 8.395,-10.212 20.338,-9.217c8.451,0.706 14.774,7.604 16.33,18.541l8.83,-0Z" style="fill:#fff;fill-rule:nonzero;"/><path d="M175.036,69.833c-0,23.625 -20.123,40.812 -30.303,40.081c-16.909,-1.216 -19.093,-18.471 -19.093,-18.471c-0,0 0.025,24.402 20.626,24.369c11.823,-0.02 33.714,-17.553 36.157,-45.971l-7.387,-0.008Z" style="fill:#fff;fill-rule:nonzero;"/><path d="M33.1,86.536c-5.178,-0 -7.094,-2.445 -7.094,-6.999l-0,-8.529c-0,-4.314 1.63,-6.997 7.094,-6.997l17.922,-0l-0,4.409l-17.012,-0c-1.821,-0 -2.588,0.672 -2.588,2.301l-0,9.106c-0,1.63 0.767,2.3 2.588,2.3l17.203,-0l-0,4.409l-18.113,-0Z" style="fill:#d0103a;fill-rule:nonzero;"/><path d="M58.925,77.717l0,2.109c0,1.631 0.768,2.301 2.588,2.301l18.211,-0l0,4.409l-19.362,-0c-5.081,-0 -6.519,-2.063 -6.519,-6.805l0,-8.914c0,-4.697 1.151,-6.806 6.519,-6.806l17.205,-0c5.367,-0 6.518,1.869 6.518,6.806l0,6.9l-25.16,-0Zm20.367,-7.477c0,-1.294 -0.385,-1.82 -1.63,-1.82l-17.108,-0c-1.246,-0 -1.629,0.526 -1.629,1.82l0,3.068l20.367,-0l0,-3.068Z" style="fill:#d0103a;fill-rule:nonzero;"/><path d="M93.664,86.536c-3.595,-0 -6.71,-1.439 -6.71,-7.045l0,-20.368l5.08,-0l0,4.888l8.53,-0l0,4.409l-8.53,-0l0,11.885c0,1.439 0.24,1.822 2.254,1.822l6.901,-0l0,4.409l-7.525,-0Z" style="fill:#d0103a;fill-rule:nonzero;"/><path d="M109.045,77.717l-0,2.109c-0,1.631 0.768,2.301 2.588,2.301l18.21,-0l-0,4.409l-19.361,-0c-5.081,-0 -6.517,-2.063 -6.517,-6.805l-0,-8.914c-0,-4.697 1.15,-6.806 6.517,-6.806l17.206,-0c5.368,-0 6.516,1.869 6.516,6.806l-0,6.9l-25.159,-0Zm20.365,-7.477c-0,-1.294 -0.382,-1.82 -1.628,-1.82l-17.107,-0c-1.247,-0 -1.63,0.526 -1.63,1.82l-0,3.068l20.365,-0l-0,-3.068Z" style="fill:#d0103a;fill-rule:nonzero;"/><path d="M145.125,68.42c-1.246,-0 -2.587,1.149 -2.587,2.014l0,16.102l-5.368,-0l0,-14.33c0,-5.033 2.205,-8.195 7.521,-8.195l7.623,-0l0,4.409l-7.189,-0Z" style="fill:#d0103a;fill-rule:nonzero;"/><path d="M155.379,64.011l5.08,0l0,22.525l-5.08,0l0,-22.525Zm0.096,-8.147l4.889,0l0,4.983l-4.889,0l0,-4.983Z" style="fill:#d0103a;fill-rule:nonzero;"/><path d="M222.52,86.536l0,-16.487c0,-1.151 -0.193,-1.629 -1.391,-1.629l-16.011,-0c-1.391,-0 -1.871,0.478 -1.871,1.869l0,16.247l-5.081,-0l-0,-22.525l23.729,-0c3.883,0.144 5.703,1.677 5.703,6.038l-0,16.487l-5.078,-0Z" style="fill:#d0103a;fill-rule:nonzero;"/><path d="M182.422,69.841c-0.084,1.553 -0.473,4.961 -0.709,6.571c-1.285,8.203 -4.305,15.374 -8.263,21.296c-0.112,0.175 -0.229,0.352 -0.344,0.526c-0.016,0.022 -0.032,0.042 -0.043,0.063c-0.791,1.18 -1.635,2.295 -2.517,3.344c-0.114,0.142 -0.233,0.279 -0.349,0.417c-0.039,0.042 -0.074,0.084 -0.109,0.126c-5.051,5.99 -11.062,10.245 -16.873,12.415c-2.998,1.402 -5.016,2.015 -5.016,2.015c21.801,-4.5 34.293,-26.026 35.733,-46.773l-1.51,0Z" style="fill:#dcdddd;fill-rule:nonzero;"/><path d="M175.104,76.601c-2.053,12.846 -9.453,23.757 -18.453,30.017c-4.359,3.033 -9.086,4.371 -13.261,4.371c-1.649,0 -3.228,-0.235 -4.697,-0.709c-7.048,-2.277 -11.937,-9.367 -13.263,-18.901c0.759,12.02 6.24,21.626 15.314,24.558c13.791,3.703 36.867,-12.229 41.11,-39.314c0.237,-1.61 0.629,-5.206 0.713,-6.759l-6.825,-0.023c-0.102,1.541 -0.382,5.152 -0.638,6.76Z" style="fill:url(#_Linear1);fill-rule:nonzero;"/><use xlink:href="#_Image2" x="174" y="68.88" width="10px" height="4px"/><path d="M155.156,45.332c-2.483,0.398 -4.739,1.185 -6.708,2.098c-2.348,1.872 -3.587,3.521 -3.587,3.521c-0,0 4.58,-4.441 11.233,-5.666c-0.312,0.012 -0.629,0.023 -0.938,0.047" style="fill:#c7c8c9;fill-rule:nonzero;"/><path d="M143.957,109.91c-13.046,-2.246 -16.106,-17.027 -16.106,-17.027c-0,0 0.663,4.172 3.13,8.444c2.903,4.225 7.089,7.938 12.976,8.583" style="fill:#747678;fill-rule:nonzero;"/><path d="M145.391,110.107c0.004,-0.002 0.008,-0.002 0.013,-0.002l-0.003,0c-0.002,0 -0.006,0 -0.01,0.002" style="fill:#747678;fill-rule:nonzero;"/><path d="M138.702,109.559c2.252,0.727 4.769,0.865 7.408,0.454c-13.677,0.256 -19.092,-15.438 -20.523,-20.717c0.907,10.231 5.829,17.91 13.115,20.263" style="fill:#d5d6d6;fill-rule:nonzero;"/><path d="M144.209,48.842c-2.465,2.159 -3.757,3.945 -3.757,3.945c-0,0 6.03,-6.062 14.704,-7.455c-4.193,0.324 -7.948,1.824 -10.947,3.51" style="fill:#909193;fill-rule:nonzero;"/><path d="M168.27,48.6c-1.881,-1.912 -4.119,-3.33 -6.672,-4.155c-6.914,-2.237 -15.109,0.522 -22.381,7.373c-1.454,1.474 -2.314,2.504 -2.314,2.504c-0,-0 14.937,-15.739 31.367,-5.722" style="fill:#747678;fill-rule:nonzero;"/><path d="M181.842,62.61l1.648,-0c-1.386,-11.103 -7.133,-20.035 -17.605,-22.062c0.365,0.092 0.727,0.185 1.08,0.302c7.725,2.37 13.336,10.668 14.877,21.76" style="fill:#dcdddd;fill-rule:nonzero;"/><path d="M141.733,48.972c6.655,-5.152 13.823,-7.036 20.016,-5.037c7.236,2.338 12.005,9.3 13.413,18.675l6.68,0c-1.541,-11.092 -7.152,-19.39 -14.877,-21.761c-1.867,-0.603 -3.793,-0.894 -5.748,-0.894c-6.595,0 -13.491,3.32 -19.484,9.017Z" style="fill:url(#_Linear3);fill-rule:nonzero;"/><path d="M194.623,68.959c-0.107,-0.917 -0.303,-1.706 -0.623,-2.359c-0.002,-0.002 -0.002,-0.003 -0.002,-0.004c-0.174,-0.351 -0.383,-0.666 -0.629,-0.944c-0.014,-0.013 -0.027,-0.023 -0.039,-0.037c-0.24,-0.261 -0.514,-0.492 -0.83,-0.689c-0.107,-0.066 -0.227,-0.122 -0.342,-0.181c-0.064,-0.033 -0.123,-0.071 -0.191,-0.101c-0.061,-0.028 -0.131,-0.049 -0.196,-0.075c-0.132,-0.054 -0.261,-0.109 -0.406,-0.155c-0.326,-0.104 -0.691,-0.182 -1.078,-0.245c-0.617,-0.102 -1.303,-0.158 -2.082,-0.158l-17.637,-0c-2.965,-0 -4.683,0.725 -5.603,2.257c-0.657,1.092 -0.913,2.593 -0.913,4.549l-0,8.914c-0,3.981 1.092,6.077 4.5,6.631c0.306,0.052 1.836,0.072 3.077,0.078c0.581,-1.414 1.106,-2.874 1.552,-4.386c-0.807,0.014 -2.743,0.069 -3.395,-0.129c-0.441,-0.263 -0.654,-0.79 -0.654,-1.62l-0,-10.064c-0,-0.676 0.109,-1.138 0.387,-1.43c0.253,-0.266 0.646,-0.391 1.242,-0.391l0.939,-0l-0,-0.001l13.604,-0l-0,0.001l2.613,-0c1.344,-0 1.727,0.527 1.727,1.821l-0,10.064c-0,1.295 -0.383,1.822 -1.727,1.822l-6.137,-0c-0.419,1.487 -0.896,2.958 -1.429,4.409l7.855,-0c5.08,-0 6.518,-2.109 6.518,-6.805l-0,-8.914c-0,-0.674 -0.036,-1.289 -0.1,-1.858" style="fill:#d0103a;fill-rule:nonzero;"/></g><defs><linearGradient id="_Linear1" x1="0" y1="0" x2="1" y2="0" gradientUnits="userSpaceOnUse" gradientTransform="matrix(20.9618,27.9132,-27.9132,20.9618,138.67,65.1284)"><stop offset="0" style="stop-color:#909193;stop-opacity:1"/><stop offset="0.36" style="stop-color:#c7c8c9;stop-opacity:1"/><stop offset="0.46" style="stop-color:#fff;stop-opacity:1"/><stop offset="0.55" style="stop-color:#c7c8c9;stop-opacity:1"/><stop offset="1" style="stop-color:#747678;stop-opacity:1"/></linearGradient><image id="_Image2" width="10px" height="4px" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAECAYAAAC3OK7NAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAeklEQVQImU3GTQ6CMBCA0W/oj4U1LjVIInr/tdErEO9ippTCuDO+1RMzY99327aNfyKCiPzuAZvnN4/nC9UPWZWcC7ooi2b6Y8/pfMabGS442nSgcUKMgdRWutJRSuE+XZluE15EWNeK845IoKHBuUoMgZoSwzhyGQa+bFIt3aKQ8ZAAAAAASUVORK5CYII="/><linearGradient id="_Linear3" x1="0" y1="0" x2="1" y2="0" gradientUnits="userSpaceOnUse" gradientTransform="matrix(19.0815,25.4093,-25.4093,19.0815,158.333,47.5029)"><stop offset="0" style="stop-color:#909193;stop-opacity:1"/><stop offset="0.36" style="stop-color:#c7c8c9;stop-opacity:1"/><stop offset="0.46" style="stop-color:#fff;stop-opacity:1"/><stop offset="0.55" style="stop-color:#c7c8c9;stop-opacity:1"/><stop offset="1" style="stop-color:#747678;stop-opacity:1"/></linearGradient></defs></svg>~;
+    print "<!DOCTYPE html>\n<html lang=\"".e($ENV{HL})."\"><head><meta charset=\"utf-8\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"$csp\">\n";
+    print "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta name=\"referrer\" content=\"no-referrer\">\n<title>ceterion netscaler-quickcheck: ".e($host)."</title>\n<style>\n$css\n</style></head><body><main>\n";
+    print "<div class=\"top\">$logo<div><h1>netscaler-quickcheck</h1><div class=\"hn\">".e($host)."</div></div></div>\n"; print "<div class=\"mono hl\">".e($head)."</div>\n" if defined $head;
+    print "<div class=\"tiles\"><div class=\"tile $acl\"><b>".e($action eq "" ? "-" : $action)."</b><span>".e($act)."</span></div>";
+    print "<div class=\"tile red\"><b>$nr</b><span>".e($ENV{T_RED} =~ s/[\[\]]//gr)."</span></div><div class=\"tile yel\"><b>$ny</b><span>".e($ENV{T_YEL} =~ s/[\[\]]//gr)."</span></div><div class=\"tile org\"><b>$no</b><span>".e($ENV{T_ORG} =~ s/[\[\]]//gr)."</span></div>";
+    for my $k (qw(build window coverage runtime)) { print "<div class=\"tile\"><b class=\"mono\">".e($kv{$k})."</b><span>".e($k)."</span></div>" if defined $kv{$k} && $kv{$k} ne "" }
+    print "</div>\n<h2>".e($ENV{L_OVER})."</h2>\n";
+    if (@ov) { print "<ol class=\"ov\">\n"; for my $x (sort { ($a->{c} eq "red" ? 0 : 1) <=> ($b->{c} eq "red" ? 0 : 1) } @ov) { print "<li><span class=\"tg ".$x->{c}."\">".e($x->{tag} =~ s/[\[\]]//gr)."</span><a href=\"#".$x->{id}."\">".e($x->{x})."</a></li>\n" } print "</ol>\n" }
+    else { print "<div class=\"p\">".e($ENV{L_NONE})."</div>\n" }
+    print "<h2>".e($ENV{L_REP})."</h2>\n" unless @n && $n[0]{t} eq "h";
+    sub det { my ($d,$open)=@_; return unless @$d; print "<details".($open ? " open" : "")."><summary>".lbl($ENV{L_DET}, scalar(@$d))."</summary><pre>".join("\n", map { e($_) } @$d)."</pre></details>\n" }
+    for my $x (@n) {
+      if ($x->{t} eq "h") { print "<h2>".e($x->{x})."</h2>\n" }
+      elsif ($x->{t} eq "f") { print "<div class=\"f ".$x->{c}."\"".($x->{id} ? " id=\"".$x->{id}."\"" : "")."><span class=\"tg\">".e($x->{tag} =~ s/[\[\]]//gr)."</span><span class=\"x\">".e($x->{x})."</span></div>\n"; det($x->{d}, $x->{c} eq "red") }
+      elsif ($x->{t} eq "pre") { det($x->{d}, 0) }
+      elsif ($x->{t} eq "act") { print "<div class=\"act f $acl\">".e($x->{x})."</div>\n" }
+      elsif ($x->{t} eq "res") { print "<pre>".e($x->{x})."</pre>\n" }
+      elsif ($x->{t} eq "tab") { my $r=$x->{r}; print "<details".(@$r <= 30 ? " open" : "")."><summary>".lbl($ENV{L_ADDR}, scalar(@$r))."</summary><table>\n"; print "<tr><td>".e($_->[0])."</td><td>".e($_->[1])."</td><td>".e($_->[2])."</td></tr>\n" for @$r; print "</table></details>\n" }
+      else { print "<div class=\"p\">".e($x->{x})."</div>\n" } }
+    my ($ver)=defined $head ? ($head =~ /^ns_quickcheck (\S+)/) : (); my ($rs)=defined $head ? ($head =~ / (?:regeln|rules)=(\S+)/) : ();
+    print "<div class=\"foot\">netscaler-quickcheck ".e($ver).(defined $rs ? " (".e($rs).")" : "").", Apache 2.0, ceterion AG: <a href=\"https://ceterion.com/netscaler-quickcheck\" rel=\"noopener noreferrer\">ceterion.com/netscaler-quickcheck</a><br>".lbl($ENV{L_NOTE}, $ENV{SRCNAME})."</div>\n</main></body></html>\n";
+  ' "$1" > "$2" 2>/dev/null && [ -s "$2" ] && chmod 600 "$2" 2>/dev/null
+}
+# --html <datei>: vorhandenen Text-Report umwandeln, ohne Lauf; die HTML-Datei liegt neben der Quelle
+if [ -n "$HTML_FILE" ]; then
+  [ -f "$HTML_FILE" ] && [ -r "$HTML_FILE" ] || { echo "$(msg ERR_HTML_FILE_UNREADABLE "$HTML_FILE")" >&2; rm -rf "$WORK" 2>/dev/null; exit 3; }
+  case "$HTML_FILE" in *.txt) _ho="${HTML_FILE%.txt}.html" ;; *) _ho="$HTML_FILE.html" ;; esac
+  if html_report "$HTML_FILE" "$_ho"; then echo "$(msg HTML_WRITTEN_NOTE "$_ho")"; rm -rf "$WORK" 2>/dev/null; exit 0
+  else echo "$(msg ERR_HTML_FAILED "$_ho")" >&2; rm -f "$_ho" 2>/dev/null; rm -rf "$WORK" 2>/dev/null; exit 3; fi
+fi
+
 free_kb() { df -k "$1" 2>/dev/null | awk 'NR==2 { print $4 }'; }
-trap 'rm -rf "$WORK"' EXIT INT TERM HUP
+# --- Laufsperre (18.17) --------------------------------------------------------
+# Ein Lauf je Reportverzeichnis: zwei gleichzeitige Laeufe (Cron und Handlauf, oder ein Lauf, der laenger als das
+# Cron-Intervall dauert) schreiben dieselben kumulierten Listen. mkdir ist atomar; die Sperre ist ein Verzeichnis
+# ns_quickcheck.lock mit pid und since. Verwaist = PID laeuft nicht mehr oder Sperre aelter als LOCK_MAX_MIN.
+LOCK_DIR=""; LOCK_STALE_PID=""
+lock_release() { [ -n "$LOCK_DIR" ] && [ "$(cat "$LOCK_DIR/pid" 2>/dev/null)" = "$$" ] && rm -rf "$LOCK_DIR" 2>/dev/null; LOCK_DIR=""; }
+lock_take() {
+  [ -d "$1" ] && [ -w "$1" ] || return 0
+  _ld="$1/ns_quickcheck.lock"
+  case "${LOCK_MAX_MIN:-120}" in ''|*[!0-9]*) _lmax=120 ;; *) _lmax=$LOCK_MAX_MIN ;; esac
+  if mkdir "$_ld" 2>/dev/null; then :
+  else
+    _lp=$(cat "$_ld/pid" 2>/dev/null)
+    _lold=$(find "$_ld" -maxdepth 0 -mmin +"$_lmax" 2>/dev/null)
+    _lfresh=$(find "$_ld" -maxdepth 0 -mmin -2 2>/dev/null)
+    # ohne pid-Datei und juenger als zwei Minuten: der andere Lauf legt die Sperre gerade an
+    if [ -z "$_lp" ] && [ -n "$_lfresh" ]; then LOCK_BUSY_PID="?"; return 1; fi
+    if [ -n "$_lp" ] && [ -z "$_lold" ] && kill -0 "$_lp" 2>/dev/null; then LOCK_BUSY_PID="$_lp"; return 1; fi
+    rm -rf "$_ld" 2>/dev/null; mkdir "$_ld" 2>/dev/null || { LOCK_BUSY_PID="${_lp:-?}"; return 1; }
+    LOCK_STALE_PID="${_lp:-?}"
+  fi
+  echo "$$" > "$_ld/pid"; date '+%Y-%m-%d %H:%M:%S' > "$_ld/since"; chmod 700 "$_ld" 2>/dev/null
+  LOCK_DIR="$_ld"; return 0
+}
+trap 'lock_release; rm -rf "$WORK"' EXIT INT TERM HUP
 
 
 # --- Anonymisierung -------------------------------------------------------------
@@ -481,6 +615,9 @@ trap 'rm -rf "$WORK"' EXIT INT TERM HUP
 # Hostnamen, System-User ausser nsroot, Auth-Server-Namen, DNS-Suffixe, E-Mail-Adressen. Angreifer-Werte aus der
 # Regeldatei, Hashes, Pfade, Zeitstempel und Regelstaende bleiben. Schadensbegrenzung, kein Beweis: Stichprobe vor Weitergabe.
 ANON_MAP="$(dirname "$RULES_FILE")/ns_quickcheck.anon.${HOST}.map"
+# 18.18: Domains von Herstellern und Diensten, die keinen Betreiber kennzeichnen: fuer sie gibt es keine Domain-Maskierung
+# (einzelne FQDNs aus der Config, etwa ein Mandantenname davor, werden weiter als Ganzes ersetzt)
+ANON_PUBLIC_DOM_RE='^(citrix|netscaler|cloud|microsoft|microsoftonline|windows|azure|office|office365|live|outlook|google|googleapis|gstatic|github|githubusercontent|ceterion|digicert|letsencrypt|sectigo|globalsign|okta|duosecurity|amazonaws|akamai|cloudflare|example)[.](com|net|org)$'
 ANON_RESERVED='^(OK|INFO|WARN|GELB|ROT|ORANGE|TRUST|ACTION|RESULT|HINWEIS|NOTE|RED|YELLOW|user|root|nsroot|admin|none|null|true|false|host|ip|mail|bis|ab|seit|neu|ja|nein|und|oder|von|aus|auf|mit|im|in|an|zu|der|die|das|den|dem|des|ein|eine|the|and|for|not|until|since|from|new|yes|no|of|to|log|conf|json|txt|tsv)$'
 # dazu alle Kennungen beider Kataloge (TAG_*), damit kein Konto namens "yellow" die Markierung maskiert
 cat "$MSG_DE" "$MSG_FILE" 2>/dev/null | awk -F'\t' '/^TAG_/ { t=$2; gsub(/\[|\]/, "", t); print t }' | sort -u > "$WORK/tags.txt"
@@ -526,64 +663,128 @@ anon_add_many() {
         $bykey{$k}=$r }
       print $o "$art\t$v\t$r\n" } close $o'
 }
-anon_map_build() {
-  [ -f "$ANON_MAP" ] || { : > "$ANON_MAP"; chmod 600 "$ANON_MAP" 2>/dev/null; }
-  anon_add host "$HOST"; [ -n "$HAPEER" ] && anon_add ip "$HAPEER"
-  # Host-Header-Werte aus Responder-/Logzeilen (Hostname: x, Host: x): die Adresse, unter der der Angreifer das Gateway ansprach; Betreiberdatum, kein Angreiferwert
-  if [ -n "${INJ:-}" ]; then
-    printf '%s\n' "$INJ" | grep -aoE '(Hostname|Host): *[A-Za-z0-9.-]+' | awk -F': *' '{print $2}' | sort -u | while IFS= read -r v; do
-      echo "$v" | grep -qiE "${ATTACKER_IP_RE:-^\$}|${ATTACKER_DOM_RE:-^\$}" && continue
-      echo "$HOSTS" | grep -qx "$v" && continue
-      if echo "$v" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$'; then anon_add ip "$v"; else anon_add dom "$v"; fi; done
-  fi
-  # oeffentliche Gateway-Namen aus Logzeilen (CSP-Reports "accessing page https://<host>/", Responder "Hostname: <host>"): eigene Hosts
-  [ -n "${NSLOGS:-}" ] && for v in $(catns $NSLOGS 2>/dev/null | grep -aoE 'accessing page https?://[A-Za-z0-9.-]+|Hostname: [A-Za-z0-9.-]+' | sed -E 's#^accessing page https?://##; s#^Hostname: ##' | grep -vE '^[0-9.]+$' | sort -u | head -20); do anon_add host "$v"; done
+# --- eigene Namen und Domains (18.20) -------------------------------------------
+# Was dem Betreiber gehoert, kommt aus zwei Quellen: ns.conf (cfg_collect) und OWN_DOMAINS. Namen aus Logzeilen sind
+# Absender-Werte (Host-Header, Seiten-URL eines CSP-Reports): sie gelten nur als eigen, wenn sie unter einer eigenen
+# Domain liegen oder in der Config stehen. Bis 18.19 galt jeder solche Name als eigener Host; ein Scanner konnte so
+# fremde Domains in die Zuordnungstabelle bringen.
+cfg_emit() { [ -n "$2" ] && printf '%s\t%s\n' "$1" "$2" >> "$WORK/anon_cfg.tsv"; return 0; }
+cfg_collect() {
+  [ -f "$WORK/anon_cfg.tsv" ] && return 0
+  : > "$WORK/anon_cfg.tsv"
+  cfg_emit host "$HOST"
   if [ -r "$NSCONF" ]; then
-    for v in $(cg '^set ns hostName ' | awk '{print $4}'); do anon_add host "$v"; done
-    for v in $(cg '^add ns ip6? ' | awk '{print $4}'); do anon_add ip "$v"; done
-    for v in $(cg '^add (lb|cs|vpn|authentication|gslb|cr) vserver ' | awk '{print $5}' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$'); do anon_add ip "$v"; done
-    for v in $(cg '^add server ' | awk '{print $4}' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$'); do anon_add ip "$v"; done
-    for v in $(cg '^add HA node ' | awk '{print $5}'); do anon_add ip "$v"; done
+    for v in $(cg '^set ns hostName ' | awk '{print $4}'); do cfg_emit host "$v"; done
+    for v in $(cg '^add ns ip6? ' | awk '{print $4}'); do cfg_emit ip "$v"; done
+    for v in $(cg '^add (lb|cs|vpn|authentication|gslb|cr) vserver ' | awk '{print $5}' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$'); do cfg_emit ip "$v"; done
+    for v in $(cg '^add server ' | awk '{print $4}' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$'); do cfg_emit ip "$v"; done
+    for v in $(cg '^add HA node ' | awk '{print $5}'); do cfg_emit ip "$v"; done
     # bekannte Backdoor-Konten bleiben lesbar (sie sind Befund, kein Betreiberdatum)
-    for v in $(cg '^add system user ' | awk '{print $4}' | grep -vE '^(nsroot|sec_monitor|gw_health)$'); do anon_add user "$v"; done
-    for v in $(cg ' -serverName ' | sed 's/.*-serverName \([^ ]*\).*/\1/' | grep -v '^$'); do anon_add dom "$v"; done
-    for v in $(cg '^add dns suffix ' | awk '{print $4}'); do anon_add dom "$v"; done
+    for v in $(cg '^add system user ' | awk '{print $4}' | grep -vE '^(nsroot|sec_monitor|gw_health)$'); do cfg_emit user "$v"; done
+    for v in $(cg ' -serverName ' | sed 's/.*-serverName \([^ ]*\).*/\1/' | grep -v '^$'); do cfg_emit dom "$v"; done
+    for v in $(cg '^add dns suffix ' | awk '{print $4}'); do cfg_emit dom "$v"; done
     # Objektnamen: add <modul> <typ> <name> ... (vServer, Policies, Actions, Profile, Server, Servicegroups, Zertifikate);
     # nur Namen ab 4 Zeichen, die nicht Stock-Bezeichner sind
     cg '^add (lb|cs|vpn|authentication|gslb|cr|responder|rewrite|appfw|ssl|dns|audit|system|cache|policy|appflow|ns) (vserver|policy|action|profile|server|servicegroup|service|certkey|label|expression|monitor|group|cmdPolicy|samlAction|samlIdPProfile|ldapAction|radiusAction|loginSchema|sessionAction|sessionPolicy|trafficAction|trafficPolicy|tacacsAction|certAction|OAuthAction|OAuthIDPProfile|portaltheme|variable|tcpParam) ' \
       | awk '{print $4}' | sed 's/^"//; s/"$//' | awk 'length($0) >= 4' | grep -vE '^(nsroot|Default|Greenbubble|Caxton|RfWebUI|X1|DEFAULT|NOPOLICY|ns_true|ns_false|HTTP|SSL|TCP)$' | sort -u \
-      | while IFS= read -r v; do anon_add obj "$v"; done
+      | while IFS= read -r v; do cfg_emit obj "$v"; done
     # FQDNs aus Server-Objekten, Monitoren und Auth-Aktionen; Zertifikats- und Schluesseldateien; DN-Komponenten
-    for v in $(cg '^add server ' | awk '{print $4}' | grep -E '^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$'); do anon_add dom "$v"; done
-    for v in $(cg ' -(destIP|serverName|lbSite|hostname|hostName) ' | sed 's/.*-\(destIP\|serverName\|lbSite\|hostname\|hostName\) \([^ ]*\).*/\2/' | grep -E '^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$'); do anon_add dom "$v"; done
-    for v in $(cg '^add ssl certKey ' | grep -oE '(-cert|-key) "?[^" ]+' | awk '{print $2}' | tr -d '"' | grep -E '\.(pem|crt|cer|key|pfx|p12|der)$' | sort -u); do anon_add obj "$v"; done
-    for v in $(cg '^add server ' | awk '{print $3}'); do anon_add obj "$v"; done
-    for v in $(cg ' -serverIP ' | sed 's/.*-serverIP \([0-9.]*\).*/\1/' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$'); do anon_add ip "$v"; done
-    for v in $(cg ' -(bindDn|ldapBase|searchFilter|ssoNameAttribute) ' | grep -oiE 'dc=[A-Za-z0-9-]+' | sed 's/^[dD][cC]=//' | awk 'length($0) >= 3' | sort -u); do anon_add obj "$v"; done
+    for v in $(cg '^add server ' | awk '{print $4}' | grep -E '^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$'); do cfg_emit dom "$v"; done
+    for v in $(cg ' -(destIP|serverName|lbSite|hostname|hostName) ' | sed 's/.*-\(destIP\|serverName\|lbSite\|hostname\|hostName\) \([^ ]*\).*/\2/' | grep -E '^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$'); do cfg_emit dom "$v"; done
+    for v in $(cg '^add ssl certKey ' | grep -oE '(-cert|-key) "?[^" ]+' | awk '{print $2}' | tr -d '"' | grep -E '\.(pem|crt|cer|key|pfx|p12|der)$' | sort -u); do cfg_emit obj "$v"; done
+    for v in $(cg '^add server ' | awk '{print $3}'); do cfg_emit obj "$v"; done
+    for v in $(cg ' -serverIP ' | sed 's/.*-serverIP \([0-9.]*\).*/\1/' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$'); do cfg_emit ip "$v"; done
+    for v in $(cg ' -(bindDn|ldapBase|searchFilter|ssoNameAttribute) ' | grep -oiE 'dc=[A-Za-z0-9-]+' | sed 's/^[dD][cC]=//' | awk 'length($0) >= 3' | sort -u); do cfg_emit obj "$v"; done
     # Hostnamen aus URLs in Config-Werten (wihome, storefronturl, homePage, Redirects) und NT-/DNS-Domaenen
-    for v in $(cg '' | grep -oiE 'https?://[A-Za-z0-9.-]+' | sed 's#^[hH][tT][tT][pP][sS]*://##' | grep -E '^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$' | sort -u); do anon_add dom "$v"; done
-    for v in $(cg ' -(ntDomain|domain|dnsSuffix|emailDomain|defaultAuthenticationGroup) ' | grep -oE -- '-(ntDomain|domain|dnsSuffix|emailDomain|defaultAuthenticationGroup) "?[^" ]+' | awk '{print $2}' | tr -d '"' | awk 'length($0) >= 3' | sort -u); do anon_add dom "$v"; done
-    for v in $(cg ' -(bindDn|ldapBase) ' | grep -oiE '(cn|ou)=[A-Za-z0-9 ._-]+' | sed 's/^[cC][nN]=//; s/^[oO][uU]=//' | awk 'length($0) >= 4' | sort -u); do anon_add obj "$v"; done
+    for v in $(cg '' | grep -oiE 'https?://[A-Za-z0-9.-]+' | sed 's#^[hH][tT][tT][pP][sS]*://##' | grep -E '^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$' | sort -u); do cfg_emit dom "$v"; done
+    for v in $(cg ' -(ntDomain|domain|dnsSuffix|emailDomain|defaultAuthenticationGroup) ' | grep -oE -- '-(ntDomain|domain|dnsSuffix|emailDomain|defaultAuthenticationGroup) "?[^" ]+' | awk '{print $2}' | tr -d '"' | awk 'length($0) >= 3' | sort -u); do cfg_emit dom "$v"; done
+    for v in $(cg ' -(bindDn|ldapBase) ' | grep -oiE '(cn|ou)=[A-Za-z0-9 ._-]+' | sed 's/^[cC][nN]=//; s/^[oO][uU]=//' | awk 'length($0) >= 4' | sort -u); do cfg_emit obj "$v"; done
     # Theme-Verzeichnisse ausserhalb der Stock-Themes
-    for v in $(ls "$ROOT/var/netscaler/logon/themes" 2>/dev/null | grep -vE '^(Default|Greenbubble|Caxton|RfWebUI|X1|default|greenbubble|caxton|rfwebui|x1)$'); do anon_add theme "$v"; done
+    for v in $(ls "$ROOT/var/netscaler/logon/themes" 2>/dev/null | grep -vE '^(Default|Greenbubble|Caxton|RfWebUI|X1|default|greenbubble|caxton|rfwebui|x1)$'); do cfg_emit theme "$v"; done
   fi
+}
+own_build() {
+  [ -f "$WORK/anon_own.txt" ] && return 0
+  cfg_collect
+  awk -F'\t' '($1=="dom" || $1=="host" || $1=="obj") && $2 ~ /^[A-Za-z0-9-]+([.][A-Za-z0-9-]+)+$/ && $2 !~ /^[0-9.]+$/ { print tolower($2) }' "$WORK/anon_cfg.tsv" | sort -u > "$WORK/anon_cfgnames.txt"
+  # registrierbare Domain je Config-Name: letzte zwei Labels, bei Endungen wie co.uk drei; Dateinamen und kurze Labels zaehlen nicht
+  awk '{ n = split($0, p, "."); k = 2
+      if (p[n] !~ /^[a-z]+$/ || p[n] ~ /^(pem|crt|cer|key|pfx|der|csr|txt|conf|log|gz|html|js|css|php|xml|json)$/) next
+      if (n >= 3 && length(p[n]) == 2 && (p[n-1]=="co" || p[n-1]=="com" || p[n-1]=="org" || p[n-1]=="net" || p[n-1]=="gov" || p[n-1]=="ac" || p[n-1]=="edu")) k = 3
+      if (length(p[n-k+1]) < 4) next; r = p[n-k+1]; for (i = n-k+2; i <= n; i++) r = r "." p[i]; print r }' "$WORK/anon_cfgnames.txt" | grep -viE "$ANON_PUBLIC_DOM_RE" | grep -viE "${ATTACKER_DOM_RE:-^\$}" > "$WORK/anon_own.tmp"
+  for _od in $OWN_OK; do printf '%s\n' "$_od" >> "$WORK/anon_own.tmp"; done
+  sort -u "$WORK/anon_own.tmp" | grep . > "$WORK/anon_own.txt"; return 0
+}
+# is_own_name <name>: steht in der Config oder liegt unter einer eigenen Domain
+is_own_name() { own_build; _on=$(printf '%s' "$1" | tr 'A-Z' 'a-z')
+  grep -qxF "$_on" "$WORK/anon_cfgnames.txt" 2>/dev/null && return 0
+  awk -v n="$_on" 'BEGIN { r = 1 } { d = $0; if (n == d || (length(n) > length(d) && substr(n, length(n) - length(d)) == "." d)) r = 0 } END { exit r }' "$WORK/anon_own.txt"; }
+anon_map_build() {
+  [ -f "$ANON_MAP" ] || { : > "$ANON_MAP"; chmod 600 "$ANON_MAP" 2>/dev/null; }
+  own_build
+  anon_add host "$HOST"; [ -n "$HAPEER" ] && anon_add ip "$HAPEER"
+  # Host-Header-Werte aus Injection-Zeilen: eine Adresse gilt wie bisher als die des Gateways; ein Name nur, wenn er eigen ist (18.20)
+  if [ -n "${INJ:-}" ]; then
+    printf '%s\n' "$INJ" | grep -aoE '(Hostname|Host): *[A-Za-z0-9.-]+' | awk -F': *' '{print $2}' | sort -u | while IFS= read -r v; do
+      echo "$v" | grep -qiE "${ATTACKER_IP_RE:-^\$}|${ATTACKER_DOM_RE:-^\$}" && continue
+      echo "$HOSTS" | grep -qx "$v" && continue
+      if echo "$v" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$'; then anon_add ip "$v"; elif is_own_name "$v"; then anon_add dom "$v"; fi; done
+  fi
+  # Namen aus CSP-Reports und Responder-Zeilen: nur die eigenen (Block 4 hat sie nach hosts_own.txt sortiert), nie ein Wert der Angreifer-Listen
+  [ -s "$WORK/hosts_own.txt" ] && for v in $(sort -u "$WORK/hosts_own.txt" | head -20); do
+    echo "$v" | grep -qiE "${ATTACKER_DOM_RE:-^\$}" && continue; anon_add host "$v"; done
+  while IFS="$(printf '\t')" read -r _ck _cv; do anon_add "$_ck" "$_cv"; done < "$WORK/anon_cfg.tsv"
+  # Eigene Domains als Art "reg" mit Ersatz exdomN.net (18.19); seit 18.20 nur noch aus own_build
+  [ -s "$WORK/anon_own.txt" ] && MAPF="$ANON_MAP" perl -e 'my (%have,$n); $n=0; open(my $m,"<",$ENV{MAPF}) or exit 0;
+    while (<$m>) { chomp; my @f=split /\t/; if (@f>=3 && $f[0] eq "reg") { $have{lc $f[1]}=1; $n++ } } close $m;
+    open(my $o,">>",$ENV{MAPF}) or exit 0; while (my $v=<STDIN>) { chomp $v; $v=lc $v; next if $v eq "" || $have{$v}; $have{$v}=1; $n++; print $o "reg\t$v\texdom$n.net\n" } close $o' < "$WORK/anon_own.txt"
+  return 0
 }
 anon_apply() { # infile outfile
   # dynamisch: RFC-1918-Adressen und E-Mail-Adressen im Text nachtragen, dann perl-Ersetzung, laengste Werte zuerst
   grep -oE '\b(10\.[0-9]{1,3}|192\.168|172\.(1[6-9]|2[0-9]|3[01]))\.[0-9]{1,3}\.[0-9]{1,3}\b' "$1" 2>/dev/null | sort -u | anon_add_many ip
   grep -oE '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}' "$1" 2>/dev/null | sort -u | anon_add_many mail
   _np=$(msg TRUST_NOTE_FRAG X | sed 's/^ *//; s/X.*$//')
-  MAP="$ANON_MAP" SECRETS="$WORK/anon.secrets" ANONMODE="${3:-report}" RESERVED="$ANON_RESERVED" MSG_COMMENT_REMOVED="$(msg HDR_ANON_COMMENT_REMOVED)" MSG_NOTE_PREFIX="$_np" perl -e '
+  own_build
+  MAP="$ANON_MAP" OWNF="$WORK/anon_own.txt" CFGF="$WORK/anon_cfgnames.txt" OWNSET="$( [ -n "$OWN_OK" ] && echo 1 || echo 0 )" SECRETS="$WORK/anon.secrets" ANONMODE="${3:-report}" RESERVED="$ANON_RESERVED" MSG_COMMENT_REMOVED="$(msg HDR_ANON_COMMENT_REMOVED)" MSG_NOTE_PREFIX="$_np" perl -e '
     open(my $m,"<",$ENV{MAP}) or exit 1; my @r; my $res=$ENV{RESERVED}; while (<$m>) { chomp; my ($k,$o,$n)=split /\t/; next unless defined $n;
       if ($k eq "user" || $k eq "mail") { next if length($o) < 3; next if $o =~ /$res/i }   # ungueltige Altlasten der Tabelle (17.33): nie ersetzen
       push @r,[$k,$o,$n] } close $m;
+    # 18.20: eigen ist, was in own_build steht. Tabelleneintraege aus aelteren Versionen, die aus Absender-Werten entstanden,
+    # bleiben in der Datei, wirken aber nicht mehr: reg-Zeilen fremder Domains und deren dom-Zeile aus 18.18. Hat der Betreiber
+    # OWN_DOMAINS gesetzt (OWNSET), dazu FQDN-foermige host-Zeilen, die weder in der Config stehen noch unter einer eigenen Domain
+    # liegen; ohne OWN_DOMAINS bleibt der einzelne Name maskiert, weil er der eigene Gateway-Name sein kann.
+    my (%own,%cfgn,%regall);
+    if (open(my $of,"<",$ENV{OWNF})) { while (<$of>) { chomp; $own{lc $_}=1 if $_ ne "" } close $of }
+    if (open(my $cf,"<",$ENV{CFGF})) { while (<$cf>) { chomp; $cfgn{lc $_}=1 if $_ ne "" } close $cf }
+    sub under_own { my $x=lc shift; for my $d (keys %own) { return 1 if $x eq $d || (length($x) > length($d) && substr($x, -(length($d)+1)) eq ".$d") } return 0 }
+    for my $e (@r) { $regall{lc $e->[1]}=1 if $e->[0] eq "reg" }
+    @r = grep { my ($k,$o)=($_->[0], lc $_->[1]);
+      !( ($k eq "reg" && !$own{$o}) || ($k eq "dom" && $regall{$o} && !$own{$o})
+         || ($ENV{OWNSET} eq "1" && $k eq "host" && $o =~ /^[a-z0-9-]+(?:[.][a-z0-9-]+)+$/ && $o !~ /^[0-9.]+$/ && !$cfgn{$o} && !under_own($o)) ) } @r;
     @r = sort { length($b->[1]) <=> length($a->[1]) } @r; my $sec=0;
-    my (%map_ip,%map_host,%map_user,@a_ip,@a_host,@a_host_long,@a_user);
+    my (%map_ip,%map_host,%map_user,%map_reg,@a_ip,@a_host,@a_host_long,@a_user);
     for my $e (@r) { my ($k,$o,$n)=@$e;
+      $map_reg{lc $o}=$n if $k eq "reg";   # 18.19: registrierbare Betreiber-Domains, auch als Token (unten) ersetzt
       if ($k eq "ip") { next if exists $map_ip{$o}; $map_ip{$o}=$n; push @a_ip, quotemeta($o) }
       elsif ($k eq "host") { next if length($o) < 4; next if exists $map_host{lc $o}; $map_host{lc $o}=$n; push @a_host, quotemeta($o); push @a_host_long, quotemeta($o) if $o =~ /\./ || length($o) >= 8 }
       else { next if exists $map_user{lc $o}; $map_user{lc $o}=$n; push @a_user, quotemeta($o) } }
     my $re_host = @a_host ? join("|", @a_host) : ""; my $re_host_long = @a_host_long ? join("|", @a_host_long) : "";
+    # 18.18/18.19: FQDNs stehen in Payloads und Dateinamen auch mit _ oder - statt Punkt (ein Absender schrieb den Zielnamen
+    # so in seinen Marker). %emb: diese Schreibweisen jedes FQDN-foermigen Tabellenwerts der Arten dom, host und obj, ueberall
+    # ersetzt. @regs: Namen unter einer registrierbaren Betreiber-Domain (Art reg), auch wenn der Host nicht in der Tabelle steht:
+    # in der Punkt-Schreibweise der ganze Name samt Subdomains, mit _ oder - nur Label und Endung (dort ist die Grenze zur
+    # Subdomain nicht erkennbar).
+    my (%emb,@a_emb,@regs);
+    for my $e (@r) { my ($k,$o,$n)=@$e; next unless $k eq "dom" || $k eq "host" || $k eq "obj";
+      next unless $o =~ /^[A-Za-z0-9-]+(?:[.][A-Za-z0-9-]+)+$/; next if $o =~ /^[0-9.]+$/; next if length($o) < 8;
+      next if $k eq "obj" && $o =~ /[.](?:pem|crt|cer|key|pfx|der|csr|txt|conf|log|gz|html|js|css|php|xml|json)$/i;
+      for my $sep ("_","-") { (my $o2=$o) =~ s/[.]/$sep/g; (my $n2=$n) =~ s/[.]/$sep/g; next if exists $emb{lc $o2}; $emb{lc $o2}=$n2; push @a_emb, quotemeta($o2) } }
+    for my $R (sort { length($b) <=> length($a) } keys %map_reg) { my @p=split /[.]/, $R; next unless @p >= 2;
+      my ($rl,$rt)=split /[.]/, $map_reg{$R}, 2; next unless defined $rt && $rt ne "";
+      my $labq=quotemeta($p[0]); my @tl=@p[1..$#p]; my $tdot=join("[.]", map { quotemeta($_) } @tl); my $tsep=join("[._-]", map { quotemeta($_) } @tl);
+      push @regs, [qr/(?<![A-Za-z0-9.-])(?:[A-Za-z0-9-]+[.])*$labq[.]$tdot(?![A-Za-z0-9-])/i, qr/(?<![A-Za-z0-9])$labq([._-])$tsep(?![A-Za-z0-9])/i, $rl, $rt] }
+    my $re_emb = @a_emb ? join("|", @a_emb) : "";
     # mapu: Token mit Punkten zuerst als Ganzes, sonst Teil vor dem ersten Punkt (Konto vor Domain-Suffix), sonst unveraendert
     sub mapu { my $t=shift; my $k=lc $t; return $map_user{$k} if exists $map_user{$k};
       if ($t =~ /^(.*?)([.]+)$/) { my ($h,$r)=($1,$2); return $map_user{lc $h}.$r if exists $map_user{lc $h} }        # Konto vor Satzende "user01."
@@ -604,9 +805,14 @@ anon_apply() { # infile outfile
       # 18.6: Token statt Alternation fuer Adressen und Konten (Tabellen mit tausenden Eintraegen): je Token ein Hash-Zugriff
       if (%map_ip)   { $l =~ s/(?<![0-9.])(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})(?![0-9.])/exists $map_ip{$1} ? $map_ip{$1} : $1/ge }
       if ($re_host) { $l =~ s/(?<![A-Za-z0-9.-])($re_host)(?![A-Za-z0-9-])/$map_host{lc $1}/gi }   # Hostnamen auch in Dateinamen und vor Domain-Suffix
+      # 18.19: Konten in UPN-Form (konto@domain) stehen als Ganzes in der Tabelle; das Token-Muster unten trennt am @ und
+      # fand sie nie. Zuerst als Ganzes ersetzen, dann bleiben weder Kontoteil noch Domain stehen.
+      if (%map_user) { $l =~ s/(?<![A-Za-z0-9._%+\x80-\xff-])([A-Za-z0-9._%+\x80-\xff-]+\@[A-Za-z0-9.-]*[A-Za-z0-9])/exists $map_user{lc $1} ? $map_user{lc $1} : $1/ge }
       if (%map_user) { $l =~ s/(?<![A-Za-z0-9._\x80-\xff-])([A-Za-z0-9._\x80-\xff-]+)/mapu($1)/ge }
       # Nachlauf: der Hostname darf nirgends stehen bleiben, auch nicht innerhalb anderer Zeichenketten
       if ($re_host_long) { $l =~ s/($re_host_long)/$map_host{lc $1}/gi }   # 18.14: nur FQDNs oder lange Namen, sonst traefe ein kurzer Name jedes Vorkommen
+      if ($re_emb) { $l =~ s/($re_emb)/$emb{lc $1}/gi }                    # 18.18: FQDN mit _ oder - statt Punkt
+      for my $g (@regs) { my ($gdot,$gsep,$grl,$grt)=@$g; $l =~ s/$gdot/$grl.$grt/g; $l =~ s/$gsep/$grl . $1 . $grt/ge }   # 18.19: Name unter der Betreiber-Domain
       print $l }
     open(my $sf,">",$ENV{SECRETS}); print $sf $sec; close $sf' < "$1" > "$2" 2>/dev/null
   ANON_SECRETS=$(cat "$WORK/anon.secrets" 2>/dev/null)
@@ -618,6 +824,14 @@ if [ "$NO_OUT" -eq 0 ]; then
     if [ "$MODE" = online ]; then mkdir -p "$REPORT_DIR" 2>/dev/null; chmod 700 "$REPORT_DIR" 2>/dev/null
       OUTFILE="$REPORT_DIR/ns_quickcheck_${HOST}_${TS}.txt"
     else OUTFILE="./ns_quickcheck_${HOST}_${TS}.txt"; fi
+  fi
+  # Laufsperre vor dem Anlegen der Reportdatei; Sondermodi ohne Report (--anon <datei>, --pin, --ki-bundle) sperren nicht
+  if [ -z "$ANON_FILE" ] && [ -z "$PIN_PATH" ] && [ "$KI_BUNDLE" -eq 0 ]; then
+    _lockd=$(dirname "$OUTFILE")
+    if ! lock_take "$_lockd"; then
+      _lsince=$(cat "$_lockd/ns_quickcheck.lock/since" 2>/dev/null); [ -n "$_lsince" ] || _lsince="?"
+      echo "$(msg ERR_LOCK_ACTIVE "${LOCK_BUSY_PID:-?}" "$_lsince" "$_lockd/ns_quickcheck.lock" "${LOCK_MAX_MIN:-120}")" >&2; exit 4
+    fi
   fi
   : > "$OUTFILE" 2>/dev/null || { echo "$(msg ERR_REPORT_NOT_WRITABLE "$OUTFILE")" >&2; NO_OUT=1; }
 fi
@@ -683,6 +897,12 @@ before_apache() { CE="$1" WIN="$2" perl -MTime::Local -ne 'my %M=(Jan=>0,Feb=>1,
 # die zwei juengsten Dateien eines Musters, unabhaengig vom Alter (fuer das KI-Bundle)
 logs_in_window_all() { ls -t "$LOGDIR"/$1 2>/dev/null | head -2; }
 cg()  { grep -iE -e "$1" "$NSCONF" 2>/dev/null; }
+# 18.20: OWN_DOMAINS pruefen: Kleinschreibung, mindestens zwei Labels, keine reine Endung (de, com, co.uk), keine Adresse
+OWN_OK=""; OWN_BAD=""
+for _od in $(printf '%s' "${OWN_DOMAINS:-}" | tr 'A-Z,;' 'a-z  '); do _od=$(printf '%s' "$_od" | sed 's/^[.]*//; s/[.]*$//')
+  [ -n "$_od" ] || continue
+  if printf '%s' "$_od" | grep -qE '^[a-z0-9-]+([.][a-z0-9-]+)+$' && ! printf '%s' "$_od" | grep -qE '^[0-9.]+$' && ! printf '%s' "$_od" | grep -qE '^(co|com|org|net|gov|ac|edu)[.][a-z][a-z]$'; then OWN_OK="$OWN_OK $_od"; else OWN_BAD="$OWN_BAD $_od"; fi
+done
 if [ -n "$ANON_FILE" ]; then
   [ -r "$ANON_FILE" ] || { echo "$(msg ERR_ANON_FILE_UNREADABLE "$ANON_FILE")" >&2; exit 3; }
   if [ ! -f "$ANON_FILE" ]; then cat "$ANON_FILE" > "$WORK/anon_pipe.txt"; ANON_FILE="$WORK/anon_pipe.txt"; fi   # Pipe oder /dev/stdin: einmal lesbar, daher erst in eine Datei
@@ -702,7 +922,7 @@ ip_note() { case "$2" in 10.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*|12
 # aaa_counts <ip>: "konten<TAB>konten_ok<TAB>fehl_ohne_konto" aus aaa_ip.txt (18.16); leer, wenn die Adresse dort fehlt
 aaa_counts() { awk -F'\t' -v ip="$1" '$1==ip { print $3 "\t" $13 "\t" $20; exit }' "$WORK/aaa_ip.txt" 2>/dev/null; }
 ip_note_aaa() { _ac=$(aaa_counts "$2"); ip_note "$1" "$2" "$3" "$4" "$(printf '%s' "$_ac" | cut -f1)" "$(printf '%s' "$_ac" | cut -f2)" "$(printf '%s' "$_ac" | cut -f3)"; }
-# Sperrliste des Betreibers: ns_quickcheck.blocked_ips neben dem Script oder --blocked <pfad> (adresse_oder_netz TAB wo TAB seit TAB ticket TAB kommentar); dazu ACLs der Appliance
+# Sperrliste des Betreibers: ns_quickcheck.blocked_ips neben dem Script oder --blocked <pfad> (adresse_oder_netz ; seit ; Bemerkung); dazu ACLs der Appliance
 [ -n "$BLOCKED_FILE" ] || BLOCKED_FILE="$SELFDIR/ns_quickcheck.blocked_ips"; crlf_clean BLOCKED_FILE; BLOCKED_TAB="$WORK/blocked.tsv"; : > "$BLOCKED_TAB"
 if [ -r "$BLOCKED_FILE" ]; then
   if perl -e '@s=stat($ARGV[0]) or exit 1; exit(($s[2] & 022) ? 1 : 0)' "$BLOCKED_FILE"; then
@@ -712,10 +932,10 @@ if [ -r "$BLOCKED_FILE" ]; then
         for (i=1;i<=n;i++) { gsub(/^[[:space:]]+|[[:space:]]+$/, "", f[i]) }
         a=f[1]; sub(/\/.*/, "", a); if (n < 1 || a !~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/) { bad = bad NR " "; next }
         seit=f[2]; bem=f[3]; for (i=4;i<=n;i++) bem = bem ";" f[i]
-        if (seit !~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/) { if (seit != "" && seit !~ /^[0-9-]*$/) { bem = seit (bem != "" ? ", " bem : "") } nodate++; seit="" }
+        if (seit !~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/) { if (seit != "" && seit !~ /^[0-9-]*$/) { bem = seit (bem != "" ? ", " bem : "") } nodate++; if (nodate <= 20) ndl = ndl NR " "; seit="" }
         print f[1] "\t" bem "\t" seit "\t" > "/dev/stdout" }
-      END { printf "%s\t%d\n", bad, nodate > "/dev/stderr" }' "$BLOCKED_FILE" >> "$BLOCKED_TAB" 2>"$WORK/blocked.info"
-    BLOCKED_BAD=$(cut -f1 "$WORK/blocked.info" | sed 's/ $//'); BLOCKED_NODATE=$(cut -f2 "$WORK/blocked.info")
+      END { printf "%s\t%d\t%s\n", bad, nodate, ndl > "/dev/stderr" }' "$BLOCKED_FILE" >> "$BLOCKED_TAB" 2>"$WORK/blocked.info"
+    BLOCKED_BAD=$(cut -f1 "$WORK/blocked.info" | sed 's/ $//'); BLOCKED_NODATE=$(cut -f2 "$WORK/blocked.info"); BLOCKED_NODATE_LINES=$(cut -f3 "$WORK/blocked.info" | sed 's/ $//')
     BLOCKED_PRESENT=1
   else echo "$(msg ERR_BLOCKED_WRITABLE "$BLOCKED_FILE")" >&2; fi
 fi
@@ -907,6 +1127,9 @@ fi
 out "$(msg HDR_RUN_LINE "$VERSION" "$HOST" "$MODE" "${HOURS}" "$RULES_VERSION" "$CLI_MODE" "${CLI_USER:+ ($CLI_USER${CFG_NOTE:+, $CFG_NOTE})}" "$(date '+%Y-%m-%d %H:%M:%S %Z')")" 1
 [ "$MSG_LANG" != de ] && out "$(tagf TAG_INFO)$(msg HDR_LANG "$MSG_LANG" "$MSG_MISSING")" 1
 [ -n "$CRLF_FIXED" ] && out "$(tagf TAG_INFO)$(msg HDR_CRLF_FIXED "$(echo $CRLF_FIXED)")" 1
+[ -n "$OWN_OK" ] && out "$(tagf TAG_INFO)$(msg HDR_OWN_DOMAINS "$(echo $OWN_OK | wc -w | tr -d ' ')")" 1
+[ -n "$OWN_BAD" ] && out "$(tagf TAG_WARN)$(msg HDR_OWN_DOMAINS_BAD "$(echo $OWN_BAD)")" 1
+[ -n "$LOCK_STALE_PID" ] && out "$(tagf TAG_INFO)$(msg HDR_LOCK_STALE "$LOCK_STALE_PID" "${LOCK_MAX_MIN:-120}")" 1
 [ "${CUSTOM_N:-0}" -gt 0 ] || [ "${CVE_CUSTOM_N:-0}" -gt 0 ] && out "$(tagf TAG_INFO)$(msg HDR_CUSTOM_LOADED "${CUSTOM_N:-0}" "${CVE_CUSTOM_N:-0}" "${CUSTOM_VERSION:-$(msg HDR_CUSTOM_NO_VERSION)}")" 1
 [ "${CVE_CONFLICT_N:-0}" -gt 0 ] && out "$(tagf TAG_INFO)$(msg HDR_CVE_CONFLICT "${CVE_CONFLICT_N}" "$CVE_CONFLICTS")" 1
 # Regelstand aelter als der Mindeststand des Scripts? (Stringvergleich ueber sort, Datum YYYY-MM-DD[x])
@@ -919,7 +1142,8 @@ if [ "$TRUSTED_PRESENT" -eq 1 ]; then
   cut -f1 "$TRUSTED_TAB" | while read -r _t; do _tb=$(echo "$_t" | sed 's#/.*##'); [ -n "$(blocked_info "$_tb")" ] && out "$(msg HDR_TRUSTED_AND_BLOCKED "$(tagf TAG_WARN)$_t")" 1; done
 fi
 if [ "${BLOCKED_PRESENT:-0}" -eq 1 ] || [ "${BLOCKED_N:-0}" -gt 0 ]; then
-  out "$(tagf TAG_INFO)$(msg HDR_BLOCKED_LIST "$BLOCKED_N" "$( [ "${BLOCKED_NODATE:-0}" -gt 0 ] && echo "$(msg HDR_BLOCKED_NODATE_FRAG "${BLOCKED_NODATE}")")")" 1
+  out "$(tagf TAG_INFO)$(msg HDR_BLOCKED_LIST "$BLOCKED_N")" 1
+  [ "${BLOCKED_NODATE:-0}" -gt 0 ] && out "$(tagf TAG_WARN)$(msg HDR_BLOCKED_NODATE_WARN "${BLOCKED_NODATE}" "${BLOCKED_NODATE_LINES}" "$( [ "${BLOCKED_NODATE}" -gt 20 ] && msg HDR_BLOCKED_NODATE_MORE_FRAG "$((BLOCKED_NODATE - 20))")")" 1
   [ -n "$BLOCKED_BAD" ] && out "$(tagf TAG_WARN)$(msg HDR_BLOCKED_BAD_LINES "${BLOCKED_BAD}")" 1
 fi
 [ "${IOC_INACTIVE:-0}" -gt 0 ] && out "$(tagf TAG_INFO)$(msg HDR_IOC_INACTIVE "$IOC_INACTIVE")" 1
@@ -1158,6 +1382,41 @@ else
   # Grundlast: CSP-Reports ohne Payload (Browser-Erweiterungen, Fremdscripte); haeufigste blockierte Quellen
   if [ -n "$CSP_REPORT_RE" ] && [ -s "$WORK/csp_all.txt" ]; then grep -avE "$INJ_PAT" "$WORK/csp_all.txt" > "$WORK/csp_base.txt"; NCSP_BASE=$(grep -c . "$WORK/csp_base.txt")
     if [ "${NCSP_BASE:-0}" -gt 0 ]; then inf "$(msg TRACE_CSP_BASE_INFO "$NCSP_BASE" "$(grep -aoE 'blocked page [^ ]+' "$WORK/csp_base.txt" | sed 's/^blocked page //' | sort | uniq -c | sort -rn | head -5 | awk '{ printf "%s (%s) ", $2, $1 }')")" 1; fi; fi
+  # 18.20: Hostnamen aus CSP-Reports ("accessing page https://<name>") und Responder-Zeilen ("Hostname: <name>") sind
+  # Absender-Werte. Eigene (Config, OWN_DOMAINS) gehen wie bisher in die Zuordnungstabelle. Die uebrigen nennt der Report als
+  # INFO. Hat der Betreiber OWN_DOMAINS gesetzt, sind sie fremd und bleiben im anon-Report lesbar. Ohne OWN_DOMAINS laesst sich
+  # der eigene oeffentliche Gateway-Name nicht von einem fremden unterscheiden, wenn er nicht in ns.conf steht: dann wird der
+  # einzelne Name wie bis 18.19 maskiert (Datenschutz zuerst), aber ohne Domain-Regel; Werte der Angreifer-Listen nie.
+  : > "$WORK/hosts_own.txt"; : > "$WORK/hosts_foreign.tsv"
+  catns $NSLOGS 2>/dev/null | grep -aE 'accessing page https?://[A-Za-z0-9.-]+|Hostname: [A-Za-z0-9.-]+' > "$WORK/hostlines.txt"
+  if [ -s "$WORK/hostlines.txt" ]; then
+    awk '{ h = ""; t = ""; s = ""
+        if (match($0, /accessing page https?:\/\/[A-Za-z0-9.-]+/)) { h = substr($0, RSTART, RLENGTH); sub(/^accessing page https?:\/\//, "", h); t = "csp" }
+        else if (match($0, /Hostname: [A-Za-z0-9.-]+/)) { h = substr($0, RSTART + 10, RLENGTH - 10); t = "responder"
+          if (match($0, /from IP [0-9]+[.][0-9]+[.][0-9]+[.][0-9]+/)) s = substr($0, RSTART + 8, RLENGTH - 8) }
+        h = tolower(h); sub(/[.]+$/, "", h); if (h == "" || h ~ /^[0-9.]+$/) next
+        k = h "\t" t; c[k]++; if (s != "" && !((k, s) in seen)) { seen[k, s] = 1; ns[k]++; if (ns[k] <= 3) sl[k] = (sl[k] == "" ? s : sl[k] "," s) } }
+      END { for (k in c) print c[k] "\t" k "\t" (sl[k] == "" ? "-" : sl[k] (ns[k] > 3 ? ",+" (ns[k] - 3) : "")) }' "$WORK/hostlines.txt" | sort -t"$(printf '\t')" -k1,1nr -k2,2 > "$WORK/hosts_all.tsv"
+    # ein Durchlauf statt eines Prozesses je Name: Scanner schicken hunderte verschiedene Hostnamen
+    own_build
+    awk -F'\t' 'FILENAME == ARGV[1] { cfg[$0] = 1; next } FILENAME == ARGV[2] { own[++no] = $0; next }
+      { n = $2; o = (n in cfg) ? 1 : 0
+        if (!o) for (i = 1; i <= no; i++) { d = own[i]; if (n == d || (length(n) > length(d) && substr(n, length(n) - length(d)) == "." d)) { o = 1; break } }
+        print (o ? "O" : "F") "\t" $0 }' "$WORK/anon_cfgnames.txt" "$WORK/anon_own.txt" "$WORK/hosts_all.tsv" > "$WORK/hosts_class.tsv"
+    awk -F'\t' '$1 == "O" { print $3 }' "$WORK/hosts_class.tsv" > "$WORK/hosts_own.txt"
+    awk -F'\t' '$1 == "F" { print $2 "\t" $3 "\t" $4 "\t" $5 }' "$WORK/hosts_class.tsv" > "$WORK/hosts_foreign.tsv"
+    [ -z "$OWN_OK" ] && cut -f2 "$WORK/hosts_foreign.tsv" >> "$WORK/hosts_own.txt"
+    NHF=$(cut -f2 "$WORK/hosts_foreign.tsv" | sort -u | grep -c .)
+    if [ "$NHF" -gt 0 ]; then
+      if [ -n "$OWN_OK" ]; then inf "$(msg TRACE_HOST_FOREIGN_INFO "$NHF")" 1; else inf "$(msg TRACE_HOST_UNKNOWN_INFO "$NHF")" 1; fi; _hi=0
+      while IFS="$(printf '\t')" read -r _hc _hn _ht _hs; do _hi=$((_hi + 1)); [ "$_hi" -le 15 ] || continue
+        if [ "$_ht" = csp ]; then _htx="$(msg TRACE_HOST_TYPE_CSP_FRAG)"; else _htx="$(msg TRACE_HOST_TYPE_RESP_FRAG)"; fi
+        _hr=""; echo "$_hn" | grep -qiE "${ATTACKER_DOM_RE:-^\$}" && _hr="$(msg TRACE_HOST_IN_RULES_FRAG)"
+        out "          | $(msg TRACE_HOST_FOREIGN_ROW "$_hn" "$_htx" "$_hc" "$_hs" "$_hr")" 1
+      done < "$WORK/hosts_foreign.tsv"
+      [ "$_hi" -gt 15 ] && out "          | $(msg TRACE_HOST_FOREIGN_MORE "$((_hi - 15))")" 1
+    fi
+  fi
   if [ "$NCSP" -gt 0 ]; then TRACES=1
     _cf=$(printf '%s\n' "$INJ_CSP" | head -1 | awk '{print $1, $2, $3}'); _cl=$(printf '%s\n' "$INJ_CSP" | tail -1 | awk '{print $1, $2, $3}')
     if [ "${CSP_SCAN_LEVEL:-red}" = yellow ]; then flag_yel "$(msg TRACE_CSP_INJ_RED "$NCSP" "$_cf" "$_cl")"; else flag_red "$(msg TRACE_CSP_INJ_RED "$NCSP" "$_cf" "$_cl")"; fi
@@ -1241,6 +1500,19 @@ else
       fi
       [ -n "$SRC" ] && echo "$SRC" | cut -f1 | while read -r _ip; do if [ "$SRC_KIND" = line ]; then ip_note injection_source "$_ip" 1 "$(msg ADDR_SRC_RESPONDER_LINE)"; else ip_note injection_source "$_ip" 1 "$(msg ADDR_SRC_LOGON_AT_ATTEMPT)"; fi; done
     fi
+    # 18.18: liefert das Access-Log keine Quelle (rotiert oder nicht vorhanden), steht sie oft in den Befundzeilen selbst:
+    # AAA LOGIN_FAILED nennt Client_ip, "Authentication is rejected" nennt client ip. Der Absender kontrolliert Teile der
+    # Zeile (Kontoname, Browser) und kann dort ein zweites solches Feld unterbringen; deshalb zaehlen nur Zeilen mit
+    # genau einem Feld. Eine so gefundene Adresse ist nicht gegen einen Logon-Request bestaetigt; der Report sagt das.
+    if [ -z "$SRC" ] && [ "${SRC_KIND:-}" != line ]; then
+      printf '%s\n' "$INJ" > "$WORK/inj_src.txt"
+      SRC=$(awk '{ l = tolower($0); c = l; n = gsub(/(client_ip|client ip)[ :=]+[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/, "&", c); if (n != 1) next
+          match(l, /(client_ip|client ip)[ :=]+[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/); f = substr(l, RSTART, RLENGTH); sub(/^.*[ :=]/, "", f); cnt[f]++ }
+        END { for (ip in cnt) print cnt[ip] "\t" ip }' "$WORK/inj_src.txt" | sort -rn | awk -F'\t' -v m="$(msg_raw TRACE_INJ_SRC_LINES_FRAG)" -v nin="$NINJ" '{ t=m; gsub(/%1/, $2, t); gsub(/%2/, $1, t); gsub(/%3/, nin, t); print $2 "\t-\t-\t" substr(t, length($2)+1) }')
+      if [ -n "$SRC" ]; then SRC_KIND=inline
+        echo "$SRC" | cut -f1 | while read -r _ip; do ip_note injection_source "$_ip" 1 "$(msg ADDR_SRC_INJ_CLIENT_FIELD)"; done
+      fi
+    fi
     # Befundblock: Wann, Ergebnis, Download-Host, Quelle, Zu tun
     out "          | $(msg TRACE_INJ_WHEN_DET "$FIRST" "$LAST" "$NINJ" "${NPPE:-?}" "$( [ "${NPPE:-0}" -gt 1 ] && echo "$(msg TRACE_INJ_ONE_WAVE_FRAG)")")" 1
     echo "$INJ" > "$WORK/inj_lines.txt"; out "          | $(msg TRACE_LOG_DET "$(log_lines_in "$WORK/inj_lines.txt" $NSLOGS)")" 1
@@ -1259,6 +1531,7 @@ else
       # Felder: ip, Treffer, Versuchszeiten, Text; leere Zahlen stehen als "-", weil Tabs als IFS-Whitespace zusammenfallen
       echo "$SRC" | while IFS="$(printf '\t')" read -r _ip _n _mt _ld; do _w=""; case "$_mt" in ''|-) ;; *) [ "$_mt" -gt 1 ] && [ "${_n:-0}" -eq 1 ] && _w="$(msg TRACE_SRC_WEAK_FRAG)" ;; esac; _ld=$(echo "$_ld" | sed 's/^ *//')
           if [ "$SRC_KIND" = line ]; then _same=""; echo "$HOSTS" | grep -qx "$_ip" && _same="$(msg TRACE_SRC_SAME_AS_DLHOST_FRAG)"; out "          | $(msg TRACE_INJ_SRC_RESPONDER_DET "$_ip" "$_ld" "$_same" "$(blocked_tag "$_ip")" "$(trusted_tag "$_ip")")" 1
+          elif [ "$SRC_KIND" = inline ]; then out "          | $(msg TRACE_INJ_SRC_INLINE_DET "$_ip" "$_ld" "$(blocked_tag "$_ip")" "$(trusted_tag "$_ip")")" 1
           else out "          | $(msg TRACE_INJ_SRC_ACCESS_DET "$_ip" "$_ld" "$_w" "$(blocked_tag "$_ip")" "$(trusted_tag "$_ip")")" 1; fi; done
     elif [ "$SRC_KIND" = line ]; then out "          | $(msg TRACE_INJ_SRC_UNKNOWN_RESP_DET)" 1
     elif [ -n "$ACCLOGS" ]; then out "          | $(msg TRACE_INJ_SRC_UNKNOWN_NOREQ_DET)" 1
@@ -1429,7 +1702,8 @@ if [ -n "$DROPPER_PATH_RE" ] && [ -n "$ACCLOGS" ]; then
       while read -r cnt ip; do printf '%s\n' "$INJ" | grep -qF -- "$ip" && DROP_RED=1; done < "$WORK/drop.txt"
     fi
     # Sperrliste: je Adresse Datum des letzten Requests; gesperrt vor dem letzten Request = abgedeckt (ORANGE),
-    # gesperrt aber Requests danach = Sperre greift nicht (GELB); nicht gesperrt = Bewertung wie bisher
+    # gesperrt aber Requests danach = Sperre greift nicht (seit 18.21 im eigenen Block nach den Spuren, ueber alle Quellen);
+    # nicht gesperrt = Bewertung wie bisher
     # vertraute Adressen: aus dem Befund heraus, in den [TRUST]-Block
     awk -v t="$(cut -f1 "$TRUSTED_TAB" | tr '\n' ' ')" 'BEGIN { n=split(t, a, " ") } { keep=1; for (i=1;i<=n;i++) { ip=a[i]; sub(/\/.*/, "", ip); if ($2==ip) keep=0 } if (keep) print }' "$WORK/drop.txt" > "$WORK/drop2.txt" && mv "$WORK/drop2.txt" "$WORK/drop.txt"
     DROP_COV=""; DROP_LEAK=""; DROP_OPENLIST=""; DROP_NODATE=""; DROP_COVD=""; DROP_LEAKD=""
@@ -1447,9 +1721,6 @@ if [ -n "$DROPPER_PATH_RE" ] && [ -n "$ACCLOGS" ]; then
       for _ip in $DROP_COV; do _ld=$(echo "$DROP_COVD" | tr ' ' '\n' | grep "^$_ip=" | cut -d= -f2); out "$(msg TRACE_DROP_COVERED_DET "          | $_ip" "$(blocked_tag "$_ip" | sed 's/^ (//; s/)$//')" "$_ld" "$(awk -v i="$_ip" '$2==i {print $1}' "$WORK/drop.txt")")" 1; done
       out "          | $(msg TRACE_DROP_COVERED_TODO_DET)" 1
     fi
-    [ -n "$DROP_LEAK" ] && { flag_yel "$(msg TRACE_DROP_BLOCK_LEAK_YEL)"
-      for _ip in $DROP_LEAK; do _x=$(echo "$DROP_LEAKD" | tr ' ' '\n' | grep "^$_ip=" | cut -d= -f2); out "$(msg TRACE_DROP_BLOCK_LEAK_DET "          | $_ip" "$(blocked_tag "$_ip" | sed 's/^ (//; s/)$//')" "${_x#*:}" "${_x%%:*}")" 1; done
-      out "          | $(msg TRACE_DROP_BLOCK_LEAK_TODO_DET)" 1; }
     [ -n "$DROP_NODATE" ] && out "          | $(msg TRACE_DROP_NODATE_DET "$DROP_NODATE")" 1
     if [ -n "$DROP_OPENLIST" ]; then
     # Dropper-Suche: je nicht gesperrter Adresse die angefragten Paketnamen; mehr als zwei verschiedene oder ein Query-String mit Kommandozeichen = kein Client
@@ -1805,6 +2076,73 @@ if [ "${SHELL_CHECK:-0}" = 1 ] && [ -n "$SHELL_LOG_RE" ] && [ -n "$SHELLLOGS" ];
 elif [ "${SHELL_CHECK:-0}" != 1 ] && [ -n "$SHELLLOGS" ]; then inf "$(msg SHELL_CHECK_OFF_INFO)" 1
 fi
 prof_mark b4-shell
+# Sperre greift nicht (18.21): gesperrte Adressen, die nach ihrem Sperrdatum erneut auftreten, ueber alle Quellen mit Zeitpunkt
+# (Access-Log, AAA-Ereignisse, SSH). Ein Durchlauf; Sperrliste als Hash, Netze je Adresse einmal geprueft.
+#   R  Ereignis an einem Tag nach dem Sperrdatum                    -> ROT
+#   S  Ereignis nur am Sperrtag (die Liste kennt keine Uhrzeit)     -> GELB
+#   N  Eintrag ohne Sperrdatum, A  ACL aus ns.conf (nie mit Datum)  -> GELB (vor oder nach der Sperre nicht entscheidbar)
+# Die rote Gruppe steht seit 18.22 als Kategorie blocked_leak in den Adresslisten.
+# Je Befund die 20 Adressen mit den meisten Ereignissen, der Rest als Zahl.
+# Steht eine Adresse auch in trusted_ips, gilt wie im Kopf gemeldet die Sperrliste. Nur Datei und Logs; kein Zugriff auf andere Werkzeuge.
+BLOCK_LEAK=0
+if [ "${BLOCKED_N:-0}" -gt 0 ]; then
+  { catlogs $ACCLOGS; catlogs $AUTHLOGS; } 2>/dev/null | BT="$BLOCKED_TAB" TT="$TRUSTED_TAB" AAA="$WORK/aaa.tsv" NOWE="$NOW" AFR="${AUTH_FAIL_RE:-}" ALR="${AUTH_LOGIN_RE:-}" \
+    K_ACC="$(msg_raw BLOCK_KIND_ACC_FRAG)" K_FAIL="$(msg_raw BLOCK_KIND_AAA_FAIL_FRAG)" K_OK="$(msg_raw BLOCK_KIND_AAA_OK_FRAG)" K_SSH="$(msg_raw BLOCK_KIND_SSH_FRAG)" \
+    perl -MPOSIX -e '
+    my %M=(Jan=>1,Feb=>2,Mar=>3,Apr=>4,May=>5,Jun=>6,Jul=>7,Aug=>8,Sep=>9,Oct=>10,Nov=>11,Dec=>12);
+    sub toint { my @p=split /\./, $_[0]; return (($p[0]*256+$p[1])*256+$p[2])*256+$p[3] }
+    sub load { my ($f)=@_; my (%one,@net); open(my $h, "<", $f) or return ({}, []);
+      while (my $l=<$h>) { chomp $l; my @c=split /\t/, $l, -1; next unless defined $c[0] && $c[0] =~ m{^(\d+\.\d+\.\d+\.\d+)(?:/(\d+))?$};
+        my ($ip,$b)=($1,$2); if (defined $b && $b < 32) { push @net, [$b, ($b==0 ? 0 : int(toint($ip)/2**(32-$b))), [@c]] } else { $one{$ip} //= [@c] } }
+      close $h; return (\%one, \@net) }
+    my ($bone,$bnet)=load($ENV{BT}); my ($tone,$tnet)=load($ENV{TT}); my (%cb,%ct);
+    sub look { my ($ip,$one,$net,$c)=@_; return $c->{$ip} if exists $c->{$ip}; my $r=$one->{$ip};
+      if (!$r && @$net) { my $n=toint($ip); for my $e (@$net) { if ($e->[0]==0 || int($n/2**(32-$e->[0]))==$e->[1]) { $r=$e->[2]; last } } }
+      return $c->{$ip}=$r }
+    my (%aft,%same,%nod,%last,%kinds,%row);
+    sub ev { my ($ip,$day,$ts,$kind)=@_; my $r=look($ip,$bone,$bnet,\%cb) or return;
+      my $s=$r->[2] // ""; my $g;
+      if ($s =~ /^(\d{4})-(\d\d)-(\d\d)$/) { my $sd="$1$2$3"; if ($day > $sd) { $g="R"; $aft{$ip}++ } elsif ($day == $sd) { $g="S"; $same{$ip}++ } else { return } }
+      else { $g="N"; $nod{$ip}++ }
+      $row{$ip}=$r; $kinds{$ip}{$g}{$kind}++; $last{$ip}{$g}=$ts if !defined $last{$ip}{$g} || $ts gt $last{$ip}{$g} }
+    if (open(my $a, "<", $ENV{AAA})) { while (my $l=<$a>) { my @c=split /\t/, $l; next unless defined $c[2] && $c[0] =~ /^\d+$/ && ($c[1] eq "fail" || $c[1] eq "ok");
+        my @t=localtime($c[0]); ev($c[2], strftime("%Y%m%d", @t), strftime("%Y-%m-%d %H:%M", @t), $c[1] eq "ok" ? "K_OK" : "K_FAIL") } close $a }
+    my @n=localtime($ENV{NOWE} || time); my ($cy,$cm)=($n[5]+1900,$n[4]+1);
+    my $afr=$ENV{AFR}; my $alr=$ENV{ALR}; my $sshre=join("|", grep { length } ($afr,$alr)); my $sre=length($sshre) ? eval { qr/$sshre/ } : undef;
+    while (my $l=<STDIN>) {
+      if ($l =~ /^(\d+\.\d+\.\d+\.\d+)\s.*?\[(\d\d)\/([A-Z][a-z]{2})\/(\d{4}):(\d\d):(\d\d)/ && $M{$3}) { ev($1, sprintf("%04d%02d%02d",$4,$M{$3},$2), sprintf("%04d-%02d-%02d %s:%s",$4,$M{$3},$2,$5,$6), "K_ACC"); next }
+      next unless $sre && $l =~ /^([A-Z][a-z]{2}) +(\d\d?) (\d\d):(\d\d):\d\d / && $M{$1}; my ($mo,$d,$hh,$mi)=($M{$1},$2,$3,$4);
+      next unless $l =~ $sre && $l =~ /from (\d+\.\d+\.\d+\.\d+)/; my $ip=$1; my $y=$cy; $y-- if $mo > $cm;
+      ev($ip, sprintf("%04d%02d%02d",$y,$mo,$d), sprintf("%04d-%02d-%02d %s:%s",$y,$mo,$d,$hh,$mi), "K_SSH") }
+    for my $ip (keys %row) { my $r=$row{$ip}; my $g = $aft{$ip} ? "R" : $same{$ip} ? "S" : (($r->[1] // "") eq "netscaler" && ($r->[2] // "") eq "" ? "A" : "N");
+      my $kg = $g eq "A" ? "N" : $g; my $n = $g eq "R" ? $aft{$ip} : $g eq "S" ? $same{$ip} : $nod{$ip};
+      my $k=join(", ", map { $kinds{$ip}{$kg}{$_} . " " . $ENV{$_} } sort keys %{$kinds{$ip}{$kg}});
+      print join("\t", $g, $ip, $r->[0], $r->[2] // "", $r->[1] // "", $n, $last{$ip}{$kg}, $k, look($ip,$tone,$tnet,\%ct) ? 1 : 0), "\n" }
+  ' 2>/dev/null | sort -t "$(printf '\t')" -k1,1 -k6,6nr -k2,2 > "$WORK/block_seen.tsv"
+  # Zeile je Adresse: Vorlage aus dem Katalog, Werte ohne Regex eingesetzt (Bemerkungen koennen & und \ enthalten)
+  block_rows() { awk -F'\t' -v g="$1" -v m="$(msg_raw "$2")" -v nf="$(msg_raw TRUST_NOTE_FRAG)" 'function fill(t, v, o, i, k) { o=""; while ((i=match(t, /%[1-6]/)) > 0) { k=substr(t, i+1, 1); o=o substr(t, 1, i-1) v[k]; t=substr(t, i+2) } return o t }
+      index(g, $1) { note=""; if ($5 != "" && $5 != "netscaler") { v[1]=$5; note=fill(nf, v) } v[1]=sprintf("%-16s", $2); v[2]=$4; v[3]=note; v[4]=$6; v[5]=$7; v[6]=$8; print fill(m, v) }' "$WORK/block_seen.tsv"; }
+  _bl_r=$(grep -c '^R' "$WORK/block_seen.tsv"); _bl_s=$(grep -c '^S' "$WORK/block_seen.tsv"); _bl_n=$(grep -c '^[NA]' "$WORK/block_seen.tsv")
+  if [ "$_bl_r" -gt 0 ]; then BLOCK_LEAK=1; flag_red "$(msg BLOCK_LEAK_RED "$_bl_r")"
+    block_rows R BLOCK_LEAK_ROW | head -20 | show 15 1; [ "$_bl_r" -gt 20 ] && out "          | $(msg BLOCK_MORE_DET "$((_bl_r - 20))")" 1
+    out "          | $(msg BLOCK_LEAK_TODO_DET)" 1
+    # 18.22: jede Adresse des roten Befunds als Kategorie blocked_leak in die Adresslisten (vollstaendig, nicht nur die 20 im Report);
+    # ein Durchlauf statt ip_note je Adresse. Adressen der Vertrauensliste gehen ueber ip_note und heissen dort trusted_blocked_leak.
+    awk -F'\t' '$1=="R" && $9!=1 && $2 !~ /^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|127\.|0\.|169\.254\.)/ { printf "blocked_leak\t%s\t%s\t%s\t%s|%s|\t\t\t\n", $2, $6, $8, $5, $4 }' "$WORK/block_seen.tsv" >> "$JIPS"
+    awk -F'\t' '$1=="R" && $9==1 { print $2 "\t" $6 "\t" $8 }' "$WORK/block_seen.tsv" > "$WORK/block_trusted.tsv"
+    while IFS="$(printf '\t')" read -r _ip _n _k; do [ -n "$_ip" ] && ip_note blocked_leak "$_ip" "$_n" "$_k"; done < "$WORK/block_trusted.tsv"
+    fi
+  if [ "$((_bl_s + _bl_n))" -gt 0 ]; then flag_yel "$(msg BLOCK_UNSURE_YEL "$((_bl_s + _bl_n))" "$_bl_s" "$_bl_n")"
+    { block_rows S BLOCK_UNSURE_DAY_ROW; block_rows N BLOCK_UNSURE_NODATE_ROW; block_rows A BLOCK_UNSURE_ACL_ROW; } | head -20 | show 15 1
+    [ "$((_bl_s + _bl_n))" -gt 20 ] && out "          | $(msg BLOCK_MORE_DET "$((_bl_s + _bl_n - 20))")" 1
+    out "          | $(msg BLOCK_UNSURE_TODO_DET)" 1; fi
+fi
+# Eintraege ohne Sperrdatum (18.21): eigener gelber Befund, damit der Mangel zaehlt und im Vergleich mit dem letzten Lauf erscheint
+if [ "${BLOCKED_NODATE:-0}" -gt 0 ]; then
+  flag_yel "$(msg BLOCK_NODATE_YEL "${BLOCKED_NODATE}" "${BLOCKED_NODATE_LINES}" "$( [ "${BLOCKED_NODATE}" -gt 20 ] && msg HDR_BLOCKED_NODATE_MORE_FRAG "$((BLOCKED_NODATE - 20))")")"
+  out "          | $(msg BLOCK_NODATE_TODO_DET)" 1
+fi
+prof_mark b4-blocked
 # Vertraute Adressen (18.1 kompakt): ein Block, eine Zeile je Adresse, Pruefabsatz einmal; ohne Verdict-Wirkung (TRUST_LEVEL=yellow: als Gelb).
 # Einmalige Warnung: Adresse steht neu in trusted_ips, die kumulierte Liste fuehrte sie bisher als Angreifer und hat noch keine trusted_-Zeile.
 if [ -s "$TRUST_EVENTS" ]; then
@@ -2140,7 +2478,7 @@ elif [ "$VULN" -eq 1 ] || [ "$VULN9" -eq 1 ]; then
   [ "$TRACES" -eq 0 ] && out "$(msg VERDICT_UPDATE_NO_TRACES)" 1
   [ "$ISN_OPEN" -eq 1 ] && out "$(msg VERDICT_UPDATE_ISN)" 1
   out "$(msg VERDICT_UPDATE_HA)" 1
-elif [ "$ISN_OPEN" -eq 1 ] || { [ "$TRACES" -eq 1 ] && [ "$MITIG_OK" -eq 0 ]; } || [ "$YEL_COUNT" -gt 0 ] || [ "$COVERAGE" = partial ]; then
+elif [ "$ISN_OPEN" -eq 1 ] || { [ "$TRACES" -eq 1 ] && [ "$MITIG_OK" -eq 0 ]; } || [ "$YEL_COUNT" -gt 0 ] || [ "$COVERAGE" = partial ] || [ "${BLOCK_LEAK:-0}" -eq 1 ]; then
   ACTION=INVESTIGATE; RC=1; out "$(msg TAG_ACTION): INVESTIGATE" 1 Y
   [ "$COVERAGE" = partial ] && out "$(msg VERDICT_INV_COVERAGE "${COVERAGE_WHY}")" 1
   out "$(msg VERDICT_INV_HEAD)" 1
@@ -2156,6 +2494,7 @@ else
   else out "$(msg VERDICT_OK)" 1; fi
 fi
 [ "$SAVE_MISSING" -eq 1 ] && out "$(msg VERDICT_SAVE_MISSING_NOTE "$CONFBUILD")" 1
+[ "${BLOCK_LEAK:-0}" -eq 1 ] && out "$(msg VERDICT_BLOCK_LEAK_NOTE)" 1
 [ -n "$HAPEER" ] && out "$(msg VERDICT_HA_PEER "$HAPEER" "$SELFDIR" "$(basename "$SELF")" "$HOURS")" 1
 out "" 1
 BLOCKED_SEEN=$(awk -F'\t' '$5 != "" { print $2 }' "$JIPS" 2>/dev/null | sort -u | grep -c .)
@@ -2277,6 +2616,12 @@ if [ "$NO_OUT" -eq 0 ]; then
   { echo "$(msg HDR_ANON_REPORT_NOTE "$(wc -l < "$ANON_MAP" | tr -d ' ')" "$( [ -n "$_skipped" ] && echo "$(msg HDR_ANON_SKIPPED_FRAG "$_skipped")")")"; cat "$OUTFILE"; } > "$WORK/anon_in.txt"
   anon_apply "$WORK/anon_in.txt" "$ANON_TXT"
   anon_apply "$JSONFILE" "$ANON_JSON"
+  # HTML-Report (18.22): aus dem fertigen Text-Report und aus dessen anon-Fassung; ein Fehlschlag aendert am Lauf nichts
+  HTML_OUT=""; HTML_ANON=""
+  if [ "${REPORT_HTML:-0}" = 1 ]; then
+    if html_report "$OUTFILE" "${OUTFILE%.txt}.html"; then HTML_OUT="${OUTFILE%.txt}.html"; else rm -f "${OUTFILE%.txt}.html" 2>/dev/null; echo "$(msg ERR_HTML_FAILED "${OUTFILE%.txt}.html")" >&2; fi
+    if html_report "$ANON_TXT" "${ANON_TXT%.txt}.html"; then HTML_ANON="${ANON_TXT%.txt}.html"; else rm -f "${ANON_TXT%.txt}.html" 2>/dev/null; fi
+  fi
   # Adresslisten: anonymisierte Fassungen (Hostname, Bemerkungen der Sperr- und Vertrauensliste entfernt) und Share-Datei
   anon_list() { # infile outfile  (Spalten beobachtung und gesperrt bereinigen, dann Zuordnungstabelle)
     awk -F'\t' 'BEGIN { OFS="\t" } /^#/ { print; next }
@@ -2298,10 +2643,48 @@ if [ "$NO_OUT" -eq 0 ]; then
   fi
   [ "${NIPS:-0}" -gt 0 ] && echo "$(msg ADDR_RUN_SUMMARY "${OUTFILE%.txt}" "$NIPS" "${NEWIPS:-0}" "${BLOCKED_SEEN:-0}" "${SINCE:-$(msg ADDR_SINCE_TODAY)}" "${CUMN:-0}")"
   echo "$(msg FOOT_FILES "$OUTFILE" "$JSONFILE" "$ANON_TXT" "$ANON_JSON")"
+  [ -n "${HTML_OUT:-}" ] && echo "$(msg FOOT_HTML "$HTML_OUT" "${HTML_ANON:-}")"
   if [ -f "${ACCFILE:-}" ]; then if [ "${ANON_ACCOUNTS:-0}" = 1 ]; then echo "$(msg FOOT_ACCOUNTS "$ACCFILE" "$(grep -vc '^#\|^konto	' "$ACCFILE")" "$LOGONFILE" "$ACCCUM" "$(grep -vc '^#\|^konto	' "$ACCCUM")")"
     else echo "$(msg FOOT_ACCOUNTS_NOANON "$ACCFILE" "$(grep -vc '^#\|^konto	' "$ACCFILE")" "$LOGONFILE" "$ACCCUM" "$(grep -vc '^#\|^konto	' "$ACCCUM")" "$0")"; fi; fi
   prof_total
   [ -n "${ANON_CUM:-}" ] && echo "$(msg SHARE_FILES "${ANON_IPS:-}" "$ANON_CUM" "${SHARE:-}")"
+  # Tagesarchive (18.17): Reportdateien abgeschlossener Tage je Tag in ein tar.gz, erst pruefen, dann Originale loeschen.
+  # Auswahl ueber den Zeitstempel im Dateinamen (ns_quickcheck_<host>_<JJJJMMTT>_<HHMMSS>...), nie ueber mtime; kumulierte
+  # Listen, Sperre und Archive tragen kein solches Muster und bleiben. Tage bis zur Grenze (jetzt minus
+  # REPORT_UNPACKED_HOURS) bleiben vollstaendig offen, also auch der juengste Lauf, den der naechste Vergleich liest.
+  case "${REPORT_ARCHIVE:-}" in
+    '') ;;
+    day)
+      _ad=$(dirname "$OUTFILE")
+      case "${REPORT_UNPACKED_HOURS:-48}" in ''|*[!0-9]*) _uh=48 ;; *) _uh=$REPORT_UNPACKED_HOURS ;; esac
+      _cutday=$(perl -e '@t=localtime($ARGV[0]-$ARGV[1]*3600); printf "%04d%02d%02d", $t[5]+1900, $t[4]+1, $t[3]' "$NOW" "$_uh")
+      _d8='[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]'; _d6='[0-9][0-9][0-9][0-9][0-9][0-9]'
+      ls "$_ad" 2>/dev/null | grep "^ns_quickcheck_.*_${_d8}_${_d6}[._]" > "$WORK/arch.all"
+      sed "s/^ns_quickcheck_.*_\\(${_d8}\\)_${_d6}[._].*/\\1/" "$WORK/arch.all" | sort -u > "$WORK/arch.days"
+      _an=0; _adays=0; _um=$(umask)
+      while read -r _day; do
+        [ "$_day" -lt "$_cutday" ] || continue
+        : > "$WORK/arch.list"
+        grep "^ns_quickcheck_.*_${_day}_${_d6}[._]" "$WORK/arch.all" > "$WORK/arch.cand"
+        while read -r _f; do [ -f "$_ad/$_f" ] && [ ! -L "$_ad/$_f" ] && printf '%s\n' "$_f" >> "$WORK/arch.list"; done < "$WORK/arch.cand"
+        _nf=$(grep -c . "$WORK/arch.list"); [ "$_nf" -gt 0 ] || continue
+        _af="$_ad/ns_quickcheck_${HOST}_${_day}.tar.gz"; _i=2
+        while [ -e "$_af" ]; do _af="$_ad/ns_quickcheck_${HOST}_${_day}_${_i}.tar.gz"; _i=$((_i + 1)); done
+        _tmp="$_ad/.ns_quickcheck_archive.$$"
+        umask 077; tar -czf "$_tmp" -C "$_ad" -T "$WORK/arch.list" 2> "$WORK/arch.err"; _trc=$?; umask "$_um"
+        if [ "$_trc" -eq 0 ] && [ "$(tar -tzf "$_tmp" 2>/dev/null | grep -c .)" -eq "$_nf" ] && mv "$_tmp" "$_af" 2>/dev/null; then
+          chmod 600 "$_af" 2>/dev/null
+          while read -r _f; do rm -f "$_ad/$_f"; done < "$WORK/arch.list"
+          _an=$((_an + _nf)); _adays=$((_adays + 1))
+        else
+          rm -f "$_tmp" 2>/dev/null
+          echo "$(msg FOOT_ARCHIVE_FAIL "$_day" "$(head -1 "$WORK/arch.err" 2>/dev/null | cut -c1-120)")" >&2
+        fi
+      done < "$WORK/arch.days"
+      [ "$_an" -gt 0 ] && echo "$(msg FOOT_ARCHIVE_DONE "$_an" "$_adays" "$_ad" "$HOST" "$_uh")"
+      ;;
+    *) echo "$(msg ERR_ARCHIVE_VALUE "$REPORT_ARCHIVE")" >&2 ;;
+  esac
   [ "$MODE" = online ] && find "$REPORT_DIR" -maxdepth 1 -type f -name 'ns_quickcheck_*' -mtime +"$REPORT_KEEP_DAYS" -delete 2>/dev/null
 fi
 CLI_PW=""

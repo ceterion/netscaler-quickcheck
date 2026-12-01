@@ -13,6 +13,9 @@ TAG_RESULT	RESULT
 # --- HDR: Kopf, Blockueberschriften, anon-Hinweise
 HDR_CFG_FROM_SNAPSHOT_CONF	cli_user aus ns_snapshot.conf
 HDR_CRLF_FIXED	Windows-Zeilenenden (CR) beim Einlesen entfernt: %1; Dateien bitte mit LF speichern (tr -d '\r')
+HDR_LOCK_STALE	Verwaiste Laufsperre uebernommen: der Lauf mit PID %1 lief nicht mehr oder die Sperre war aelter als %2 min (LOCK_MAX_MIN); ein frueherer Lauf wurde nicht sauber beendet
+HDR_OWN_DOMAINS	OWN_DOMAINS: %1 eigene Domain(s) aus ns_quickcheck.conf; Namen darunter gelten als eigen und werden im anon-Report maskiert
+HDR_OWN_DOMAINS_BAD	OWN_DOMAINS: nicht uebernommen: %1 (erwartet wird eine registrierbare Domain wie firma.de, keine reine Endung und keine Adresse)
 HDR_CFG_FROM_QUICKCHECK_CONF	cli_user aus ns_quickcheck.conf
 HDR_CVE_CONFLICT_COND_FRAG	%1 %2 (Fix gleich, Bedingung Regeldatei %3, custom %4);
 HDR_CVE_CONFLICT_FIX_FRAG	%1 %2 (Regeldatei Fix %3, custom Fix %4);
@@ -34,8 +37,9 @@ HDR_TRUSTED_EXPIRED_FRAG	, %1 abgelaufen und uebergangen
 HDR_TRUSTED_LIST	Vertrauensliste: %1 Eintrag/Eintraege (ns_quickcheck.trusted_ips)%2; vertraute Adressen erscheinen als [TRUST], Wirkungs-Befunde bleiben Rot
 HDR_TRUSTED_BAD_LINES	Vertrauensliste: Zeile(n) %1 uebergangen (keine IPv4-Adresse; Format: adresse ; bis ; Bemerkung)
 HDR_TRUSTED_AND_BLOCKED	%1 steht in trusted_ips und in der Sperrliste; die Sperrliste gilt
-HDR_BLOCKED_LIST	Sperrliste: %1 Eintrag/Eintraege (ns_quickcheck.blocked_ips und ACLs der Appliance); Befunde zu gesperrten Adressen vor dem Sperrdatum werden ORANGE (abgedeckt)%2
-HDR_BLOCKED_NODATE_FRAG	; %1 ohne Datum: nur markiert, fuer ORANGE das Sperrdatum (YYYY-MM-DD) als zweites Feld eintragen
+HDR_BLOCKED_LIST	Sperrliste: %1 Eintrag/Eintraege (ns_quickcheck.blocked_ips und ACLs der Appliance); Befunde zu gesperrten Adressen vor dem Sperrdatum werden ORANGE (abgedeckt)
+HDR_BLOCKED_NODATE_WARN	Sperrliste: %1 Eintrag/Eintraege ohne Sperrdatum (Zeile(n) %2%3): nur markiert, kein ORANGE, keine Pruefung nach dem Sperrdatum. Datum (YYYY-MM-DD) als zweites Feld eintragen
+HDR_BLOCKED_NODATE_MORE_FRAG	 und %1 weitere
 HDR_BLOCKED_BAD_LINES	Sperrliste: Zeile(n) %1 uebergangen (keine IPv4-Adresse; Format: adresse ; seit ; Bemerkung)
 HDR_IOC_INACTIVE	Regeldatei Format 2: %1 Indikator-Zeile(n) inaktiv (Fundstelle ausstehend oder zur Entfernung markiert)
 HDR_OFFLINE_SOURCE	Quelle: %1
@@ -148,6 +152,13 @@ TRACE_CSP_TODO2_DET	               2. Quelle aus der Firewall: Verbindungen auf 
 TRACE_CSP_TODO3_DET	               3. Gegenprobe Access-Log (solange nicht rotiert): zcat -f /var/log/httpaccess.log* | grep -aE '%1' | awk '{print $1}' | sort | uniq -c | sort -rn | head
 TRACE_CSP_TODO4_DET	               4. Ohne Auftrag: Adresse sperren, in ns_quickcheck.blocked_ips eintragen (Bemerkung: Scanner, Burp-Muster); Abuse-Meldung erst nach Punkt 1. Keine Aktion an der Appliance noetig, der Payload wurde nicht ausgefuehrt.
 TRACE_CSP_BASE_INFO	CSP-Reports der Logon-Seite ohne Payload im Fenster: %1 (Browser-Erweiterungen, Fremdscripte; Grundlast, kein Befund); haeufigste blockierte Quellen: %2
+TRACE_HOST_FOREIGN_INFO	%1 fremde(r) Hostname(n) in CSP-Reports und Responder-Zeilen: Werte des Absenders, ohne Bewertung, im anon-Report nicht maskiert. Gehoert ein Name zu Ihnen, die Domain in OWN_DOMAINS (ns_quickcheck.conf) eintragen:
+TRACE_HOST_UNKNOWN_INFO	%1 Hostname(n) in CSP-Reports und Responder-Zeilen nicht einzuordnen (nicht in ns.conf und unter keiner Domain der Config): Werte des Absenders, ohne Bewertung. Ohne OWN_DOMAINS wird der einzelne Name im anon-Report maskiert, weil er Ihr oeffentlicher Gateway-Name sein kann; mit OWN_DOMAINS (ns_quickcheck.conf) gelten die uebrigen als fremd und bleiben lesbar:
+TRACE_HOST_FOREIGN_ROW	%1  %2  %3 Zeile(n)  Quelle: %4%5
+TRACE_HOST_FOREIGN_MORE	und %1 weitere
+TRACE_HOST_TYPE_CSP_FRAG	CSP-Report
+TRACE_HOST_TYPE_RESP_FRAG	Responder
+TRACE_HOST_IN_RULES_FRAG	  (in Regeldatei)
 ADDR_SRC_CSP	httpaccess POST auf CSP-Report-Pfad zur Zeit eines Scanner-Payloads
 TRACE_INJ_RED	%1 Logon-Zeile(n) mit Injection-Mustern (CVE-2026-88771 / Log-Poisoning), %2 bis %3:
 TRACE_INJ_SRC_LINES_FRAG	%1  in %2 von %3 Zeile(n)
@@ -171,6 +182,7 @@ TRACE_SRC_WEAK_FRAG	, schwach
 TRACE_INJ_SRC_RESPONDER_DET	Quelle:        %1 (aus der Responder-Zeile, %2)%3%4%5
 TRACE_SRC_SAME_AS_DLHOST_FRAG	, identisch mit dem Download-Host (laedt von sich selbst nach)
 TRACE_INJ_SRC_ACCESS_DET	Quelle:        %1, %2%3 (bei NAT nur die NAT-Adresse)%4%5
+TRACE_INJ_SRC_INLINE_DET	Quelle:        %1 (aus den Befundzeilen, Feld Client_ip, %2; kein Access-Log fuer den Zeitpunkt, daher nicht gegen einen Logon-Request bestaetigt)%3%4
 TRACE_INJ_SRC_UNKNOWN_RESP_DET	Quelle:        unbekannt; der Responder hat den Request vor dem Webserver abgewiesen, das Access-Log kennt ihn nicht, und die Policy protokolliert keine Client-Adresse (README 15, Howto Responder-Quelle)
 TRACE_INJ_SRC_UNKNOWN_NOREQ_DET	Quelle:        unbekannt; kein Logon-Request im Access-Log zur Versuchszeit (Log fuer den Zeitpunkt rotiert, oder die Uhren weichen mehr als 14h ab)
 TRACE_INJ_SRC_UNKNOWN_NOLOG_DET	Quelle:        unbekannt; kein Access-Log im Fenster
@@ -225,9 +237,21 @@ TRACE_NO_ACCESSLOG	Dropper-Anfragen, Sondierungsquellen und Injection-Quellen ni
 TRACE_DROP_COVERED_ORG	Requests auf Dropper-Transportpfade von gesperrten Adressen - abgedeckt:
 TRACE_DROP_COVERED_DET	%1: %2, letzte Beobachtung %3, %4 Request(s)
 TRACE_DROP_COVERED_TODO_DET	Zu tun: nichts; der naechste Lauf zeigt, ob die Sperre haelt.
-TRACE_DROP_BLOCK_LEAK_YEL	Sperre greift nicht: gesperrte Adresse(n) erreichen die Appliance weiterhin nach dem Sperrdatum:
-TRACE_DROP_BLOCK_LEAK_DET	%1: %2, aber %3 Request(s) im Fenster, letzter am %4
-TRACE_DROP_BLOCK_LEAK_TODO_DET	Zu tun: Firewall-Regel und Pfad pruefen (Sperre vor oder hinter dem Gateway, IPv6, anderer Weg, NAT-Adresse gesperrt statt Quelle).
+BLOCK_LEAK_RED	Sperre greift nicht: %1 gesperrte Adresse(n) erreichen die Appliance nach ihrem Sperrdatum erneut:
+BLOCK_LEAK_ROW	%1 Sperre ab %2%3: %4 Ereignis(se) nach dem Sperrdatum, zuletzt %5 (%6)
+BLOCK_MORE_DET	und %1 weitere Adresse(n); gezeigt sind die 20 mit den meisten Ereignissen
+BLOCK_LEAK_TODO_DET	Zu tun: Sperre pruefen. Ist die Regel vorhanden und aktiv, ist ihre Laufzeit abgelaufen, sitzt sie vor oder hinter dem Gateway? Auch moeglich: IPv6, anderer Weg, NAT-Adresse gesperrt statt Quelle, falsches Datum in ns_quickcheck.blocked_ips.
+BLOCK_UNSURE_YEL	%1 gesperrte Adresse(n) im Fenster gesehen, vor oder nach der Sperre nicht entscheidbar (%2 am Sperrtag, %3 ohne Sperrdatum):
+BLOCK_UNSURE_DAY_ROW	%1 Sperre ab %2%3: %4 Ereignis(se) am Sperrtag, zuletzt %5 (%6). Die Sperrliste kennt keine Uhrzeit
+BLOCK_UNSURE_NODATE_ROW	%1 gesperrt ohne Datum%2%3: %4 Ereignis(se), zuletzt %5 (%6)
+BLOCK_UNSURE_ACL_ROW	%1 ACL der Appliance aus ns.conf, ohne Datum%2%3: %4 Ereignis(se), zuletzt %5 (%6)
+BLOCK_UNSURE_TODO_DET	Zu tun: Sperrdatum in ns_quickcheck.blocked_ips eintragen. Kommt die Adresse an einem Tag nach dem Sperrdatum wieder, wird der Befund Rot.
+BLOCK_NODATE_YEL	Sperrliste: %1 Eintrag/Eintraege ohne Sperrdatum (Zeile(n) %2%3)
+BLOCK_NODATE_TODO_DET	Zu tun: Datum (YYYY-MM-DD) als zweites Feld nachtragen. Ohne Datum wird kein Befund ORANGE, und ob die Sperre greift, laesst sich fuer diese Adressen nicht pruefen.
+BLOCK_KIND_ACC_FRAG	Request(s)
+BLOCK_KIND_AAA_FAIL_FRAG	AAA-Fehlversuch(e)
+BLOCK_KIND_AAA_OK_FRAG	AAA-Erfolg(e)
+BLOCK_KIND_SSH_FRAG	SSH-Zeile(n)
 TRACE_DROP_NODATE_DET	Datum der Beobachtung nicht bestimmbar fuer: %1(Abdeckung durch die Sperre nicht pruefbar, Bewertung wie ungesperrt)
 TRACE_DROP_HUNT_RED	Requests auf Dropper-Transportpfade (nsgclient-Pakete): Dropper-Suche oder Quell-IP mit Injection-Zeile, kein Client:
 TRACE_DROP_HUNT_DET	Dropper-Suche, kein Client: %1(mehr als zwei verschiedene Paketnamen von einer Adresse oder Kommandozeichen im Query-String). Zu tun: Adressen sperren, in die Custom-Datei als Feldbefund, an SOC.
@@ -459,11 +483,13 @@ VERDICT_INV_IOC_SCAN	  - Offizieller Citrix-IoC-Scan (Console oder Support) als 
 VERDICT_OK_COVERED	Build gefixt, keine Kompromittierungszeichen. %1 Befund(e) sind durch Sperren abgedeckt (ORANGE oben); der naechste Lauf prueft, ob die Sperren halten.
 VERDICT_OK	Build gefixt, keine Spuren im Fenster, keine Schnellcheck-Treffer. Naechster Check nach dem naechsten Bulletin oder bei Auffaelligkeit.
 VERDICT_SAVE_MISSING_NOTE	HINWEIS: ns.conf ist noch vom Build %1. Vor dem naechsten Reboot: save ns config (sonst gehen Aenderungen seit dem Upgrade verloren).
+VERDICT_BLOCK_LEAK_NOTE	HINWEIS: Gesperrte Adressen erreichen die Appliance nach ihrem Sperrdatum (Befund Sperre greift nicht). Sperre pruefen: Regel, Laufzeit, Weg.
 VERDICT_HA_PEER	HA-PEER: %1 ebenfalls pruefen: sh %2/%3 --hours %4
 # --- ADDR: Adressliste im Report, Beobachtungstexte, Koepfe der Adresslisten
 ADDR_SRC_INJ_LINE	ns.log Injection-Zeile
 ADDR_SRC_LOGON_AT_ATTEMPT	httpaccess Logon-Request zur Versuchszeit
 ADDR_SRC_RESPONDER_LINE	ns.log Responder-Zeile from IP
+ADDR_SRC_INJ_CLIENT_FIELD	ns.log Injection-Zeile, Feld Client_ip
 ADDR_SRC_CRASH_TRIGGER	Anfrage vor Absturz von %1 (Fenster 120 s, Zuordnung grob)
 ADDR_SRC_DROPPER	httpaccess DROPPER_PATH_RE
 ADDR_SRC_WEBSHELL_200	httpaccess Webshell-Pfad 200
@@ -490,13 +516,13 @@ ADDR_BLOCKED_SINCE	Sperre ab %1
 ADDR_RUN_LIST_TOTAL	  %1 Eintrag/Eintraege; reine Liste ohne vertraute Adressen: grep -v '^#' ns_quickcheck_observed_ips.tsv | grep -v '^trusted_' | cut -f2 | sort -u
 ADDR_IPS_HEAD1	# beobachtete fremde Adressen dieses Laufs, je Kategorie zusammengefasst: kategorie TAB adresse TAB anzahl TAB beobachtung TAB gesperrt (bemerkung|seit aus ns_quickcheck.blocked_ips oder netscaler-ACL; intern, vor Weitergabe entfernen) TAB konten TAB konten_ok TAB fehl_ohne_konto (nur AAA-Kategorien: verschiedene Konten mit Fehlversuch, mit Erfolg, Fehlversuche ohne Kontonamen; konten ist Untergrenze, wenn fehl_ohne_konto > 0; sonst leer)
 ADDR_IPS_HEAD2	# Kategorien: payload_download_host (im Injection-Payload genannt), injection_source (Logon-Request zur Versuchszeit, bei NAT die NAT-Adresse),
-ADDR_IPS_HEAD3	#   dropper_requester (Requests auf nsgclient-Pfade; legitime Linux-Clients moeglich), outbound_hit (aktive Verbindung zu Angreifer-Adresse)
+ADDR_IPS_HEAD3	#   dropper_requester (Requests auf nsgclient-Pfade; legitime Linux-Clients moeglich), outbound_hit (aktive Verbindung zu Angreifer-Adresse), blocked_leak (gesperrte Adresse nach ihrem Sperrdatum erneut gesehen, 18.22)
 ADDR_IPS_HEAD4	# Vor einer Blockliste pruefen: geteilte Infrastruktur (CDN, Cloudflare WARP, Proxies, NAT) blockt Unbeteiligte mit. Keine Adresse aus RFC 1918 oder eigene.
 ADDR_CUM_HEAD1	# ns_quickcheck_observed_ips.tsv - kumulierte Adressliste dieser Appliance, fortgeschrieben je Lauf. Host %1, seit %2, %3 Eintraege, Stand %4
 ADDR_CUM_HEAD2	# Spalten: kategorie TAB adresse TAB anzahl_zuletzt TAB zuletzt_fenster_h TAB anzahl_max TAB max_fenster_h TAB tage TAB zuerst_gesehen TAB zuletzt_gesehen TAB beobachtung TAB gesperrt (bemerkung|seit; intern, vor Weitergabe entfernen) TAB konten_max TAB konten_ok_max (ab 18.16: hoechste Kontozahlen je Lauf; leer bei Zeilen aus aelteren Laeufen = unbekannt, nicht 0)
 ADDR_CUM_HEAD3	# anzahl_zuletzt = Treffer des letzten Laufs in dessen Fenster (zuletzt_fenster_h Stunden); anzahl_max = hoechster je gesehener Wert mit seinem Fenster. Keine Summe: jeder Lauf liest dieselben Logs erneut.
 ADDR_CUM_HEAD4	# tage = Kalendertage, an denen ein Lauf die Adresse sah (mehrere Laeufe am Tag zaehlen einmal). Dateien von Script-Staenden vor 17.28 (Summe, Laeufe) werden uebernommen, die alten Zahlen sind zu hoch; fuer saubere Werte die Datei loeschen, sie baut sich neu auf.
-ADDR_CUM_HEAD5	# Kategorien: payload_download_host, injection_source, dropper_requester, outbound_hit (Bedeutung: README 5.2)
+ADDR_CUM_HEAD5	# Kategorien: payload_download_host, injection_source, dropper_requester, outbound_hit, blocked_leak (Bedeutung: README 5.2)
 ADDR_CUM_HEAD6	# Vor einer Blockliste pruefen: geteilte Infrastruktur (CDN, Cloudflare WARP, Proxies, NAT) blockt Unbeteiligte mit. Keine eigene und keine RFC-1918-Adresse enthalten.
 ADDR_CUM_HEAD7	# Reine Adressliste ohne vertraute Adressen (Kategorie trusted_*): grep -v '^#' ns_quickcheck_observed_ips.tsv | grep -v '^trusted_' | cut -f2 | sort -u
 ADDR_RUN_SUMMARY	Adressliste dieses Laufs: %1_ips.tsv (%2 Eintraege, davon %3 neu gegenueber dem Bestand, %4 Adresse(n) in der Sperrliste; kumuliert seit %5: %6 Adressen in ns_quickcheck_observed_ips.tsv)
@@ -506,6 +532,13 @@ SHARE_HEAD	# ns_quickcheck share %1  stand %2  quelle ns_quickcheck  (keine Appl
 SHARE_FILES	Adresslisten anon: %1 und %2; Share-Datei fuer ceterion (nach Durchsicht): %3
 # --- FOOT: Fusszeile und Dateihinweise
 FOOT_CREATED	Erstellt mit netscaler-quickcheck %1 (Regelstand %2), Apache 2.0, ceterion AG: ceterion.com/netscaler-quickcheck
+HTML_OVERVIEW_HEAD	Befunde im Ueberblick
+HTML_NO_FINDINGS	Keine roten oder gelben Befunde.
+HTML_DETAILS_FRAG	%1 Detailzeile(n)
+HTML_ADDR_ROWS_FRAG	%1 Adresszeile(n)
+HTML_REPORT_HEAD	Report
+HTML_SOURCE_NOTE	HTML-Fassung von %1. Inhalt wie im Text-Report, Zeile fuer Zeile; Details und Adresszeilen sind aufklappbar. Die Datei enthaelt kein Script und laedt nichts nach.
+HTML_WRITTEN_NOTE	HTML-Report geschrieben: %1
 ACC_HEAD	# Konten dieses Laufs mit Fehlversuchen, ns_quickcheck %1, %2, %3; lage = Empfehlung A-G der Adresse (siehe Report), - = keine
 LOGON_HEAD	# Anmelde-Ereignisse dieses Laufs, ns_quickcheck %1, %2, %3; ergebnis fail|ok|factor_ok|factor_fail; konto normalisiert, konto_roh wie im Log
 ACC_CUM_HEAD	# Konten kumuliert ueber alle Laeufe, %1, Stand %2; Ereignisse nur einmal gezaehlt (last_epoch); keine Loeschung
@@ -514,6 +547,9 @@ ACC_NEVER_OK_DET	Konten:        %1 - Kontoinhaber fragen (Geraet mit altem Passw
 FOOT_ACCOUNTS	Konten: %1 (%2 Konten)  Anmeldungen: %3  kumuliert: %4 (%5 Konten)  je mit _anon-Fassung
 FOOT_ACCOUNTS_NOANON	Konten: %1 (%2 Konten)  Anmeldungen: %3  kumuliert: %4 (%5 Konten)  intern; anon bei Bedarf: sh %6 --anon <datei> > <datei>_anon.tsv
 FOOT_FILES	Report: %1  JSON: %2 (defanged)  anon: %3 und %4 (fuer Weitergabe)
+FOOT_HTML	HTML:   %1  anon: %2
+FOOT_ARCHIVE_DONE	Archiviert: %1 Reportdatei(en) aus %2 Tag(en) nach %3/ns_quickcheck_%4_<JJJJMMTT>.tar.gz (REPORT_ARCHIVE=day; Laeufe der letzten %5 h bleiben ungepackt)
+FOOT_ARCHIVE_FAIL	Archivierung fuer den Tag %1 fehlgeschlagen (%2); die Reportdateien dieses Tages bleiben ungepackt
 # --- PIN: --pin-Ausgabe
 PIN_HEAD	# Pin-Zeilen fuer ns_quickcheck.whitelist (%1 unter %2), erzeugt %3 von ns_quickcheck %4; vorher Diff gegen Vorversion, dann Zeilen uebernehmen
 PIN_SCOPE_ALL	alle Dateien
@@ -524,6 +560,8 @@ ERR_PIN_NEEDS_PATH	ERROR: %1 braucht einen Pfad: %2 <verzeichnis oder datei>
 ERR_OPT_NEEDS_VALUE	ERROR: %1 braucht einen Wert: %2 <wert> oder %3=<wert>
 ERR_OPT_UNKNOWN	Unbekannte Option: %1
 ERR_HOURS_NOT_NUMBER	--hours braucht eine Zahl
+ERR_LOCK_ACTIVE	Ein anderer Lauf ist aktiv (PID %1, seit %2, Sperre %3); dieser Lauf endet ohne Report mit Exit 4. Eine verwaiste Sperre wird nach %4 min uebernommen (LOCK_MAX_MIN)
+ERR_ARCHIVE_VALUE	REPORT_ARCHIVE=%1 ist unbekannt (erlaubt: day oder leer); nichts archiviert
 ERR_RULES_UNREADABLE	ERROR: Regeldatei nicht lesbar: %1
 ERR_RULES_WRITABLE	ERROR: Regeldatei ist group/world-writable: %1
 ERR_CUSTOM_WRITABLE	WARN: Custom-Datei ist group/world-writable und wird ignoriert: %1
@@ -536,6 +574,8 @@ ERR_NOT_ROOT	ERROR: online muss als root laufen
 ERR_NSCONF_UNREADABLE	ERROR: ns.conf nicht lesbar: %1
 ERR_REPORT_NOT_WRITABLE	WARN: Reportdatei nicht schreibbar: %1
 ERR_ANON_FILE_UNREADABLE	ERROR: --anon: Datei nicht lesbar: %1
+ERR_HTML_FILE_UNREADABLE	ERROR: --html: Datei nicht lesbar: %1
+ERR_HTML_FAILED	WARN: HTML-Report nicht erzeugt: %1 (Text-Report und JSON sind vollstaendig)
 ERR_ANON_SUMMARY	anonymisiert: %1 Zuordnungen, %2 Geheimnisse maskiert; Stichprobe vor Weitergabe, insbesondere Freitext in Policy-Namen und Expressions
 ERR_BLOCKED_WRITABLE	WARN: Sperrliste ist group/world-writable und wird ignoriert: %1
 ERR_TRUSTED_WRITABLE	WARN: Vertrauensliste ist group/world-writable und wird ignoriert: %1
