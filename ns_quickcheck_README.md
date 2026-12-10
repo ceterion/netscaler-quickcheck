@@ -13,6 +13,7 @@ Für wen welcher Abschnitt ist: **Betreiber** (Admin, der das Script laufen läs
    ```
    mkdir -p /var/nssnapshot && cd /var/nssnapshot
    chmod 600 ns_quickcheck.sh ns_quickcheck.rules ns_quickcheck.msg.*
+   sh -n ns_quickcheck.sh; echo $?     # parst ohne Ausfuehrung: 0 erwartet; nach jedem Update des Scripts wiederholen
    sh ns_quickcheck.sh                 # --lang en fuer englische Ausgabe
    ```
 3. Exit-Code lesen (`echo $?` direkt nach dem Lauf): 0 `OK`, 1 `INVESTIGATE`, 2 `UPDATE` oder `FORENSICS_FIRST`, 3 Abbruch mit Grund auf stderr (Regeldatei fehlt, Kernvariable fehlt, Option ohne Wert), 4 ein anderer Lauf ist aktiv (Laufsperre, kein Report). 1 und 2 sind Verdicts, keine Fehler. Bricht der Lauf ohne `RESULT`-Zeile ab, mit `sh -x ns_quickcheck.sh --no-out 2>/tmp/qc_trace.txt >/tmp/qc_out.txt` wiederholen und beide Dateien anonymisiert einsenden (`--anon`, Abschnitt 5.3).
@@ -24,13 +25,13 @@ Für wen welcher Abschnitt ist: **Betreiber** (Admin, der das Script laufen läs
 So sieht ein sauberer Lauf aus (Offline-Lauf gegen die Fixture `clean` aus dem Repo, von `docs/tools/readme-example.sh` bei jedem Release erneuert; online steht im Kopf `modus=online` und die Logs kommen von der Appliance):
 
 ```
-ns_quickcheck 18.23  host=gw-01  modus=offline  fenster=72h  regeln=2026-11-29  cli=none  2026-12-01 14:05:50 UTC
+ns_quickcheck 18.28  host=gw-01  modus=offline  fenster=72h  regeln=2026-12-10b  cli=none  2026-12-10 15:03:15 UTC
 Quelle: /var/nssnapshot/tmp/set
 Whitelist: nicht vorhanden (/var/nssnapshot/ns_quickcheck.whitelist); alle Befunde ungefiltert
 
 == 1 Build ==
-  [OK]    Build 14.1-73.57 enthaelt alle 41 Fix(es) fuer 14.1 der Regeldatei
-  [INFO]  Letzter Boot: 2026-10-06 12:55 (56 Tage)
+  [OK]    Build 14.1-73.64 enthaelt alle 52 Fix(es) fuer 14.1 der Regeldatei
+  [INFO]  Letzter Boot: 2026-10-06 12:55 (65 Tage)
 
 == 2 Exposure ==
   [OK]    Kein SAML SP/IdP - SAML-abhaengige CVEs nicht relevant
@@ -59,8 +60,8 @@ Offene Punkte:
   - Offizieller Citrix-IoC-Scan (Console oder Support) als zweite Meinung, falls die Appliance vor dem Fix exponiert war.
 
 
-Erstellt mit netscaler-quickcheck 18.23 (Regelstand 2026-11-29), Apache 2.0, ceterion AG: ceterion.com/netscaler-quickcheck
-RESULT host=gw-01 build=14.1-73.57 mode=offline cli=none window=72h saml=0 vuln96=0 vuln_open=0 vuln63=0 vuln79=0 isn_open=0 traces=0 mitigation=0 unsaved=0 save_missing=0 compromise=0 red=0 yellow=1 orange=0 blocked_seen=0 trusted_seen=0 shell_sessions=0 shell_suspect=0 crashes=0 new=0 gone=0 lang=de coverage=partial action=INVESTIGATE rules=2026-11-29 script_sha256=23bc4feb182b8e376c22e77d8247217993ccb85425e5faf3d5aa55d137f21d38 rules_sha256=e1e7830f4eb1c4f7db0e47a795a66521e7195a6bd48b050d9dd12dcc2c8f78c5 msg_sha256=8359a809ce01dceaf773d317bbb072feec76803b63be49e27cfb3c5da6974283 custom=none custom_sha256=none cve_custom=0 cve_conflict=0 runtime=1s
+Erstellt mit netscaler-quickcheck 18.28 (Regelstand 2026-12-10b), Apache 2.0, ceterion AG: ceterion.com/netscaler-quickcheck
+RESULT host=gw-01 version=18.28 build=14.1-73.64 mode=offline cli=none window=72h saml=0 vuln96=0 vuln_open=0 vuln63=0 vuln79=0 isn_open=0 traces=0 mitigation=0 unsaved=0 save_missing=0 compromise=0 red=0 yellow=1 orange=0 blocked_seen=0 block_list=missing trusted_seen=0 shell_sessions=0 shell_suspect=0 crashes=0 new=0 gone=0 lang=de coverage=partial action=INVESTIGATE rules=2026-12-10b script_sha256=dcfe495448a18e4bbdda81b017b0820df93b4603e7940dcc7b9aa6222f294ceb rules_sha256=07f6801dde3692eb40f1d64b82ae28301d22b10e4aff432fc29c2bc4f47643d6 msg_sha256=ca84845feff3ec1f3f0a05bd44296e097bd3f4bf6c05632a35d5c08317631694 custom=none custom_sha256=none cve_custom=0 cve_conflict=0 runtime=1s
 ```
 
 Ein exponiertes Gateway sieht an den meisten Tagen nicht so aus: Sondierungen, Dropper-Anfragen und Anmeldefehler sind Alltag. Was dann zu tun ist, steht in den "Zu tun"-Zeilen der Befunde und in Abschnitt 15 unter "Alles ist Gelb".
@@ -119,12 +120,14 @@ cat /var/nssnapshot/ns_quickcheck.secret
 Schritt 2, CLI: Policy, User, Bindung (Passwort aus Schritt 1 einsetzen, die CLI-Session danach beenden)
 ```
 show system parameter
-add system cmdPolicy cp_ns-quickcheck_ro ALLOW "(^whoami$)|(^show\s+(aaa\s+session|ns\s+runningConfig|ns\s+simpleacl|responder\s+policy|vpn\s+trafficPolicy)(\s+.*)?$)|(^stat\s+denylist\s+global(\s+.*)?$)"
+add system cmdPolicy cp_ns-quickcheck_ro ALLOW "(^whoami$)|(^show\s+(aaa\s+session|ns\s+runningConfig|ns\s+simpleacl|responder\s+policy|vpn\s+trafficPolicy)(\s+.*)*$)|(^stat\s+denylist\s+global(\s+.*)*$)"
 add system user ns-quickcheck <PASSWORT> -externalAuth DISABLED -allowedManagementInterface CLI -timeout 300 -maxsession 1
 bind system user ns-quickcheck cp_ns-quickcheck_ro 100
 save ns config
 ```
 `localAuth` in `show system parameter` muss `ENABLED` sein. Die eingebaute Policy `read-only` reicht nicht, sie schließt `show ns runningConfig` aus.
+
+**Kein `?` in der Policy.** Die NetScaler-CLI wertet `?` als Hilfe-Taste und übernimmt das Zeichen nicht; eine eingefügte Policy mit `(\s+.*)?$` wird als `(\s+.*)$` gespeichert und erlaubt dann nur Befehle mit Argument. `whoami` läuft, `show ns simpleacl` und `show ns runningConfig` werden abgewiesen. Die Policy oben nutzt deshalb `*`. Bis 18.27 stand hier die Fassung mit `?`. Bestand prüfen: `show system cmdPolicy cp_ns-quickcheck_ro`; fehlt hinter `(\s+.*)` ein Zeichen vor dem `$`, die Policy mit `set system cmdPolicy cp_ns-quickcheck_ro ALLOW "<Muster wie oben>"` ersetzen und speichern. Ab 18.28 steht bei einer abgewiesenen Abfrage eine WARN-Zeile im Report.
 
 Schritt 3, Shell als root: Test ohne Nebenwirkung. Ziel der Anmeldung ist `127.0.0.1` (oder die NSIP); mit `%%` läuft `nscli` als interner Benutzer und das Konto bleibt ungenutzt. Bis 18.12 war das so; Policy und Test wie hier neu anlegen.
 ```
@@ -135,7 +138,7 @@ PW=$(cat /var/nssnapshot/ns_quickcheck.secret)
 /netscaler/nscli -s -U 127.0.0.1:ns-quickcheck:$PW "show ns version"; echo RC=$?
 unset PW
 ```
-Erwartet: `UserName: "ns-quickcheck"` mit RC=0; `Invalid username or password` mit RC=1; Ausgabe mit RC=0; `Not authorized to execute this command` mit RC=1 (`show ns version` ist absichtlich nicht in der Policy). Keinen Befehl mit Nebenwirkung als Negativtest wählen. `-maxsession 1` genügt, das Script setzt die Befehle nacheinander ab. Ein `sh -x`-Trace des Scripts enthält das Passwort; nicht weitergeben.
+Alle vier Aufrufe sind Pflicht, der dritte zeigt, ob die Policy vollständig gespeichert ist. Erwartet: `UserName: "ns-quickcheck"` mit RC=0; `Invalid username or password` mit RC=1; Ausgabe mit RC=0; `Not authorized to execute this command` mit RC=1 (`show ns version` ist absichtlich nicht in der Policy). Keinen Befehl mit Nebenwirkung als Negativtest wählen. `-maxsession 1` genügt, das Script setzt die Befehle nacheinander ab. Ein `sh -x`-Trace des Scripts enthält das Passwort; nicht weitergeben.
 
 Schritt 4: in `ns_quickcheck.conf` eintragen (`CLI_USER`, `CLI_SECRET_FILE`, bei Bedarf `CLI_TARGET`, Vorgabe `127.0.0.1`), dann ein Lauf; die Kopfzeile zeigt `cli=nscli (ns-quickcheck)`. Vor der ersten Abfrage prüft das Script per `whoami`, als wer es angemeldet ist; stimmt der Name nicht mit `CLI_USER` überein, bleibt die CLI-Ebene aus und der Kopf nennt den Grund.
 ```
@@ -180,6 +183,9 @@ Optional, neben dem Script, 600; jede Zeile `NAME=wert`, fehlende Zeilen nehmen 
 | `REPORT_ARCHIVE` | leer | `day`: Reportdateien abgeschlossener Tage je Tag in `ns_quickcheck_<host>_<JJJJMMTT>.tar.gz` packen (für häufige Läufe, etwa stündlich); leer = aus |
 | `REPORT_UNPACKED_HOURS` | 48 | so lange bleiben Läufe mindestens ungepackt (immer ganze Tage) |
 | `REPORT_HTML` | 0 | `1`: je Lauf zusätzlich `<report>.html` und die anon-Fassung schreiben (18.22, siehe 4.3) |
+| `QUICKCHECK_BLOCK_LIST` | `/var/nssnapshot/ns_quickcheck_block.blocked_ips` | Sperrliste des Sperr-Scripts netscaler-quickcheck-block, wird zusätzlich zu `ns_quickcheck.blocked_ips` gelesen (18.24, siehe 5.4); fehlt die Datei, passiert nichts; leer = nicht lesen |
+| `QUICKCHECK_BLOCK_ACL_PREFIX` | `qcb_` | Namensanfang der Simple ACLs des Sperr-Scripts (18.25). Dient nur der Angabe der Herkunft am Sperr-Befund und in der Zählung; die Zuordnung Regel zu Adresse läuft über `srcIP`. Leer = keine Herkunftsangabe |
+| `SERVICE_USERS` | leer | lokale System-User anderer Werkzeuge, durch Leerzeichen getrennt (18.25, siehe Block 5): kein Gelb "System-User neben nsroot", Konto- und Bindungszeilen im Config-Diff sind INFO. `CLI_USER` gilt immer als Service-Konto |
 | `LOCK_MAX_MIN` | 120 | Laufsperre: eine ältere Sperre gilt als verwaist und wird übernommen |
 | `OWN_DOMAINS` | leer | eigene registrierbare Domains, durch Leerzeichen getrennt, auch interne AD-Domains (`"firma.de firma.local"`). Alles darunter gilt als eigen und wird in den anon-Fassungen maskiert, samt Subdomains. Einträge ohne Punkt, reine Endungen (`de`, `co.uk`) und Adressen werden abgelehnt und im Kopf genannt |
 | `ACCESS_LOG_MAX_MB` | 200 | Obergrenze gelesener `httpaccess*`-Dateien, jüngste zuerst |
@@ -316,6 +322,14 @@ Je Lauf schreibt das Script `ns_quickcheck_<host>_<zeit>_ips.tsv` in das Reportv
 | `outbound_hit` | aktive Verbindung zu bekannter Angreifer-Adresse | hoch |
 | `blocked_leak` | Adresse aus `ns_quickcheck.blocked_ips`, an einem Tag nach ihrem Sperrdatum erneut gesehen (18.22; der rote Befund "Sperre greift nicht", vollständig); `anzahl` = Ereignisse nach dem Sperrdatum; nicht in der Share-Datei | hoch (vom Betreiber bereits gesperrt) |
 
+**Spalten der Laufliste.** `kategorie`, `adresse`, `anzahl`, `beobachtung`, `gesperrt`, `konten`, `konten_ok`, `fehl_ohne_konto`, seit 18.24 angehängt `grund`, `konto_adressen`, `konten_norm`. Die Kontozahlen sind seit 18.24 für jede Adresse mit AAA-Ereignis gefüllt, auch für eine Adresse mit einem einzigen Konto; leer heißt weiterhin "nicht berechnet", nicht 0.
+
+| Spalte | Bedeutung |
+|---|---|
+| `grund` | warum die Adresse gelistet ist: `machine_rate` (Takt), `machine_accounts` (viele Konten), `machine_net` (Nachbar im selben /24), `sleeper`, `bf_account` (schießt auf ein Konto, das als Ziel von Brute Force gilt), bei `injection_source` `injection_access` (im Access-Log bestätigt) oder `injection_line` (aus der Befundzeile, nicht bestätigt). Bei mehreren Gründen gilt der stärkste, in dieser Reihenfolge. |
+| `konto_adressen` | nur bei `bf_account`: so viele Adressen schießen auf dasselbe Konto. Der Wert beschreibt das Konto, nicht die Adresse; eine Adresse mit `konten=1` kann ein Gerät mit altem Passwort sein. |
+| `konten_norm` | wie `konten`, aber ohne das Suffix `@domain`: `user` und `user@domain` zählen als ein Konto. `konten` selbst zählt unverändert wie seit 18.16. |
+
 Dazu führt das Script je Appliance die kumulierte Liste `ns_quickcheck_observed_ips.tsv` im selben Verzeichnis, je Lauf fortgeschrieben, ohne Löschung durch die Report-Retention: elf Spalten: `kategorie`, `adresse`, `anzahl_zuletzt` (Treffer des letzten Laufs), `zuletzt_fenster_h`, `anzahl_max`, `max_fenster_h`, `tage` (Kalendertage mit Beobachtung, mehrere Läufe am Tag zählen einmal), `zuerst_gesehen`, `zuletzt_gesehen`, `beobachtung`, `gesperrt` (Bemerkung und Datum aus der Sperrliste; intern, vor Weitergabe entfernen). Keine Summe: Jeder Lauf liest dieselben Logs erneut. Dieselbe Adresse kann in zwei Kategorien stehen, das sind zwei Rollen. Die Terminalzeile "Adressliste dieses Laufs: n Einträge, davon m neu gegenüber dem Bestand" ist die Zeile, auf die ein Admin reagiert: eine Adresse, die seit Wochen täglich Dropper-Pfade abfragt, ist ein anderer Befund als eine, die heute zum ersten Mal auftaucht.
 
 **Anonymisierte Fassungen und Share-Datei.** Je Lauf entstehen zusätzlich `..._ips_anon.tsv` und `ns_quickcheck_observed_ips_anon.tsv` (ohne Hostname, Bemerkungen der Sperr- und Vertrauensliste entfernt, Zuordnungstabelle angewandt; weitergabefähig wie der anon-Report) sowie `..._share.tsv`: die kumulierte Liste reduziert auf die belastbaren Kategorien (`payload_download_host`, `injection_source`, `webshell_hit`, `outbound_hit`, `aaa_bruteforce`, `aaa_maschine`, `aaa_hit`, `ssh_bruteforce`, `dropper_requester` ab 3 Treffern) mit Spalten `kategorie`, `ip`, `zuerst`, `zuletzt`, `tage`, `anzahl_max`, `max_fenster_h`, `anzahl_zuletzt`, `regeldatei`; keine Appliance-Kennung, keine Bemerkungen, keine `trusted_*`- oder Sondierungs-Einträge. Die Share-Datei ist für die Weitergabe an ceterion gedacht (nach Durchsicht, bewusst, per Mail an die Kontaktadresse); daraus entsteht ein bestätigter Adress-Feed, in den eine Adresse erst nach Meldung von zwei unabhängigen Appliances aufgenommen wird.
@@ -359,7 +373,7 @@ Eine Zeile je Adresse oder Netz, Felder mit Semikolon getrennt (Leerzeichen egal
 | Feld | Pflicht | Inhalt | Erscheint in |
 |---|---|---|---|
 | 1 Adresse oder Netz | ja | IPv4 oder CIDR (`/24`); IPv6 nicht | Befundzeilen, anon-Report, Adresslisten |
-| 2 seit | für ORANGE | `YYYY-MM-DD`, Tag, ab dem die Sperre wirkt; leer = nur markiert | Befundzeilen ("Sperre ab 2026-10-21"), anon-Report, Adresslisten |
+| 2 seit | für ORANGE | `YYYY-MM-DD`, Tag, ab dem die Sperre wirkt; seit 18.25 wahlweise mit Uhrzeit `YYYY-MM-DD HH:MM` (Ortszeit der Appliance); leer = nur markiert | Befundzeilen ("Sperre ab 2026-10-21"), anon-Report, Adresslisten (dort immer nur das Datum) |
 | 3 Bemerkung | nein | intern: wo die Sperre sitzt, Ticket, Kollege, Grund | Original-Report (`[Bemerkung: ...]`) und Adresslisten, nie anon-Fassungen |
 
 Befundtext: `203.0.113.126: Sperre ab 2026-10-21 [Bemerkung: ...], letzte Beobachtung 2026-10-20, 12 Request(s)`; in der anon-Fassung ohne den Bemerkungsteil. Zeilen ohne gültige IPv4-Adresse nennt die Kopfzeile mit Zeilennummer, Zeilen ohne Datum nennt seit 18.21 eine eigene WARN-Zeile mit Zeilennummern (höchstens 20), dazu ein gelber Befund; der Lauf bricht deshalb nicht ab. ACLs der Appliance (`add ns simpleacl`, `add ns acl` mit DENY) werden automatisch als gesperrt ohne Datum ergänzt. Pflege: das Datum der Firewall eintragen, nicht das des Reports; eine aufgehobene Sperre heißt Zeile löschen. Lässt sich das Datum einer Beobachtung nicht bestimmen (Logzeile ohne lesbaren Zeitstempel), sagt der Report das und bewertet wie ungesperrt.
@@ -378,7 +392,7 @@ Wirkung, als vierte Stufe ORANGE "abgedeckt":
 | Lage | Stufe |
 |---|---|
 | Ereignis an einem Tag nach dem Sperrdatum | ROT |
-| Ereignis nur am Sperrtag (die Liste kennt keine Uhrzeit) | GELB |
+| Ereignis nur am Sperrtag, Eintrag ohne Uhrzeit | GELB |
 | Eintrag ohne Sperrdatum, oder ACL der Appliance aus `ns.conf` | GELB (vor oder nach der Sperre nicht entscheidbar) |
 | Ereignisse nur vor dem Sperrdatum, Adresse nie gesehen | kein Befund |
 
@@ -387,6 +401,22 @@ Rot heißt hier nicht kompromittiert: Die ACTION-Zeile wird mindestens `INVESTIG
 Orange zählt nicht als Spur und nicht als Kompromittierungszeichen. Bleiben nur Orange-Befunde, lautet das Verdict `OK` mit dem Hinweis, dass der nächste Lauf prüft, ob die Sperren halten. Ohne Datum (ACL der Appliance, leeres Feld) wird eine Adresse nur markiert ("gesperrt, Datum unbekannt: nur markiert"), nicht abgedeckt. Adresslisten bekommen die Spalte `gesperrt` (`bemerkung|seit`, intern, vor Weitergabe entfernen), RESULT die Felder `orange=` und `blocked_seen=`, das JSON die Liste `orange` und je Adresse `blocked`.
 
 Das Script setzt keine Sperre und prüft nicht, ob die Firewall-Regel existiert; die Datei dokumentiert, was der Betreiber sagt, und das Access-Log zeigt, ob es stimmt.
+
+**Zweite Sperrliste und mehrere Zeilen je Adresse (18.24).** Der Quickcheck liest zusätzlich die Datei aus `QUICKCHECK_BLOCK_LIST`, per Vorgabe `/var/nssnapshot/ns_quickcheck_block.blocked_ips`. Sie hat dasselbe Format und dieselben Prüfungen wie `ns_quickcheck.blocked_ips` und ist für das Sperr-Script netscaler-quickcheck-block gedacht: Der Betreiber pflegt seine Datei, das Sperr-Script schreibt seine eigene und nie in die des Betreibers. Der Quickcheck liest diese Datei nur als Sperrliste; er ruft das Sperr-Script nicht auf. Fehlt die Datei, passiert nichts; eine leere Datei ergibt eine INFO im Kopf.
+
+**Sperrdatum mit Uhrzeit (18.25).** Trägt das Feld `seit` eine Uhrzeit (`2026-12-02 07:15`, auch mit `T` als Trenner und mit Sekunden), gilt die Minute: Ereignisse danach sind Rot, Ereignisse davor kein Befund, auch am Sperrtag. Ein Zeitpunkt in der Zukunft ist ungültig. ORANGE "abgedeckt" und die Spalte `gesperrt` der Adresslisten arbeiten weiter mit dem Datum. Versionen vor 18.25 werten einen Eintrag mit Uhrzeit als "ohne Datum".
+
+**Simple ACL am Sperr-Befund (18.25).** Mit CLI-Ebene liest der Quickcheck `show ns simpleacl` und vermerkt an jeder Adresse des roten und gelben Befunds die Regel zur Adresse: `Simple ACL aktiv (Sperr-Script): Port 443, Rest 78 min, Hits 0`. Zugeordnet wird über die Quelladresse der Regel (`srcIP`), nicht über den Regelnamen; der Namensanfang aus `QUICKCHECK_BLOCK_ACL_PREFIX` entscheidet nur zwischen "Sperr-Script" und "andere Regel". Bei mehreren Regeln je Adresse stehen alle Ports, die kleinste Restlaufzeit und die Summe der Hits. Jede Zeile nennt zudem die Liste, aus der die geltende Sperrzeile stammt.
+
+| Lage an der Adresse | Bedeutung |
+|---|---|
+| Ereignisse nach der Sperre, Regel aktiv, Hits 0 | der Verkehr läuft an der Regel vorbei, zum Beispiel über einen anderen Port |
+| Ereignisse nach der Sperre, Regel aktiv, Hits über 0 | die Regel greift, ein Teil des Verkehrs kommt auf anderem Weg an |
+| Ereignisse nach der Sperre, "Keine Simple ACL aktiv" | Laufzeit abgelaufen oder Regel nie gesetzt: Sperre erneuern |
+
+Eine Simple ACL mit Laufzeit gibt es nach deren Ablauf nicht mehr; die Zeile in der Sperrliste bleibt. "Keine Simple ACL aktiv" steht deshalb nur bei Zeilen aus der Liste des Sperr-Scripts, denn eine Sperre aus `ns_quickcheck.blocked_ips` kann auf anderem Weg bestehen (Firewall, Responder). Adressen dieser Liste ohne aktive Regel und ohne Ereignis nennt eine INFO-Zeile als Zahl, ohne Befund. Die Angaben sind der Stand zum Zeitpunkt des Laufs. Ohne CLI-Ebene entfällt der Vermerk; scheitert die Abfrage, steht eine WARN-Zeile in Block 5. Der Quickcheck kann Port 80 und 443 im Access-Log nicht unterscheiden: Gilt eine Regel nur für 443, kann ein Request auf Port 80 den roten Befund auslösen.
+
+Steht eine Adresse in mehreren Zeilen, auch über beide Dateien oder als Einzeladresse und in einem Netz, gilt die Zeile mit dem jüngsten Sperrdatum; eine Zeile mit Datum geht einer ohne Datum vor. Das gilt für "Sperre greift nicht" und für Orange "abgedeckt". Ein Sperrdatum in der Zukunft ist ungültig: Die Zeile wird übergangen und im Kopf mit Zeilennummer genannt, damit ein Tippfehler keine Lecks verdeckt.
 
 ### 5.5 Vertrauensliste: Adressen, deren Verhalten gewollt ist
 
@@ -487,11 +517,15 @@ Kontonamen stehen im Original-Report (`[Bemerkung: Konten ...]` und Kontenliste)
 | aktive Verbindung zu Download-Host oder Angreifer-Adresse (IOC `ip`, `dom`) | Rot |
 | Änderungen `ns.conf.0` zu `ns.conf` an sicherheitsrelevanten Objekten; ungespeicherte Zeilen (CLI-Ebene) | Gelb; Rot bei User-, Auth- oder Policy-Zeilen |
 | `--compare`: Web-Dateien, System-User, Listener neu seit dem Snapshot | Gelb; Rot bei neuen Usern |
-| lokale System-User neben `nsroot`, Service-User und Whitelist `user:` | Gelb; bekannte Backdoor-Konten Rot |
-| verdächtige Prozesse (`SUSPECT_PROC_RE`) mit Parent-Prüfung; Stock-Hash von `ns_monuploadd_err.pl` | Info bei Stock-Parent, sonst Rot; Rot bei Hash-Abweichung |
+| lokale System-User neben `nsroot`, Service-User, `SERVICE_USERS` und Whitelist `user:` | Gelb; bekannte Backdoor-Konten Rot |
+| verdächtige Prozesse (`SUSPECT_PROC_RE`) mit Parent-Prüfung; Stock-Hash von `ns_monuploadd_err.pl`; ab 18.28 kennt der Stock-Stand je Build auch "nicht vorhanden" (14.1-73.66 liefert die Datei nicht mehr aus) | Info bei Stock-Parent, sonst Rot; Rot bei Hash-Abweichung; Gelb, wenn die Datei existiert, obwohl der Build sie nicht ausliefert; INFO, wenn sie ohne Eintrag fehlt |
 | EPA-Default `NO_AUTH`; `/bin/sh` setuid | Rot |
 
 Fehlalarme (eigenes Monitoring, Theme-Edits, dienstliche Konten) nimmt `ns_quickcheck.whitelist` je Appliance aus: eine Regel je Zeile `<typ>:<regex>`, Typen `user`, `listener`, `path`, `cron`, `webfile`.
+
+**Service-Konten (18.25).** Lokale System-User anderer Werkzeuge, etwa des Sperr-Scripts, stehen in `SERVICE_USERS` in `ns_quickcheck.conf`. Für sie und für `CLI_USER` gilt: kein Gelb "System-User neben nsroot"; ihre Konto- und Bindungszeilen im Vergleich `ns.conf.0` gegen `ns.conf` sind INFO und bleiben mit Wortlaut sichtbar; in den ungespeicherten Änderungen lösen sie kein Rot aus. Zwei Dinge bleiben Befund: Eine neue oder geänderte Command-Policy, die an ein Service-Konto gebunden ist, ist Gelb (sie bestimmt, was das Konto darf), und die Bindung eines Service-Kontos an `superuser` wird wie bei jedem anderen Konto gemeldet. Der Kopf des Reports nennt die eingetragenen Konten. Die Policy eines Service-Kontos erkennt der Quickcheck an der Bindung in `ns.conf`, nicht am Namen.
+
+**Simple ACLs (18.25).** Mit CLI-Ebene: `Simple ACLs: n Regel(n), m mit Laufzeit, k vom Sperr-Script (Praefix qcb_)`. Gezählt werden Regeln, bis 18.24 waren es Ausgabezeilen. Scheitert `show ns simpleacl`, steht die Meldung der Appliance als WARN da.
 
 ### Block 6 Verdict
 
@@ -514,6 +548,10 @@ Abschnitt 7.
 
 Zwei Regeln über den Befunden: `coverage=partial` (siehe oben) macht das Verdict nie `OK`; Orange-Befunde (durch Sperren abgedeckt) zählen nicht als Spur, ein Lauf mit nur Orange ist `OK`.
 
+Seit 18.24 trägt die Zeile zwei weitere Felder: `version=` (Script-Version als einfacher Wert, etwa `18.24`) und `block_list=` (was mit der Datei aus `QUICKCHECK_BLOCK_LIST` geschah: Zahl der gelesenen gültigen Zeilen, `missing`, `off` oder `ignored`).
+
+Die Felder `new=` und `gone=` vergleichen die Rot- und Gelb-Befunde mit dem letzten Lauf im Reportverzeichnis. Seit 18.25 zählt dafür nur der letzte Lauf mit gleichem Fenster (`window=`), weil ein anderes Fenster andere Befunde zeigt, ohne dass sich etwas geändert hat. Gibt es keinen solchen Lauf, entfällt der Vergleich mit einer INFO-Zeile, und beide Felder sind 0. Läufe, die `REPORT_ARCHIVE` schon gepackt hat, werden nicht gelesen.
+
 ### 7.2 JSON
 
 ```
@@ -526,6 +564,20 @@ Zwei Regeln über den Befunden: `coverage=partial` (siehe oben) macht das Verdic
   "orange": [ { "text": "...", "details": [ "..." ] } ] }
 ```
 URLs sind defanged (`hxxp`); Adressen stehen unmaskiert. Das JSON ist für Ticketsysteme und den Collector; nach außen geht die `_anon.json`.
+
+### 7.3 Schnittstellen für lesende Werkzeuge
+
+Werkzeuge wie netscaler-quickcheck-block oder der Collector lesen, was der Quickcheck schreibt. Die folgenden Formate gelten als Schnittstelle. Sie werden nur mit einem Hinweis im Changelog geändert, neue Felder und Spalten kommen ans Ende.
+
+| Schnittstelle | Festgelegt ist |
+|---|---|
+| RESULT-Zeile | eine Zeile, beginnt mit `RESULT `, Felder als `name=wert` ohne Leerzeichen im Wert, in beiden Sprachen gleich. Version und Regelstand: `version=` und `rules=`. Die Kopfzeile des Reports ist sprachabhängig und keine Schnittstelle. |
+| JSON | `version`, `host`, `ts`, `result` (die Felder der RESULT-Zeile), `observed_ips`, Befunde mit `code` |
+| Laufsperre | Verzeichnis `ns_quickcheck.lock` im Reportverzeichnis mit `pid` und `since`. Solange es besteht, läuft ein Quickcheck; die kumulierten Listen werden in dieser Zeit neu geschrieben. |
+| Laufliste `<report>_ips.tsv` | Spalten in der Reihenfolge aus 5.2, Kommentarzeilen mit `#` |
+| Kumulierte Liste `ns_quickcheck_observed_ips.tsv` | Spalten 1 bis 13 unverändert seit 18.16 (12 `konten_max`, 13 `konten_ok_max`), seit 18.24 dazu 14 `grund`, 15 `konto_adressen_max`, 16 `konten_norm_max` |
+| Kategorien | `payload_download_host`, `injection_source`, `dropper_requester`, `outbound_hit`, `webshell_hit`, `webshell_probe`, `webserver_direct`, `mgmt_access`, `csp_scanner`, `crash_trigger`, `shell_source`, `ssh_bruteforce`, `ssh_login_external`, `aaa_bruteforce`, `aaa_hit`, `aaa_sleeper`, `aaa_shared`, `aaa_late_user`, `aaa_factor_ok`, `blocked_leak`. Mit dem Präfix `trusted_` steht die Adresse in der Vertrauensliste; bei vertrauten AAA-Adressen folgt auf `trusted_aaa_` die Einstufung der Adresse in Kleinbuchstaben. Unbekannte Kategorien sollte ein Werkzeug übergehen. |
+| Sperrlisten | `adresse_oder_netz ; seit (JJJJ-MM-TT, ab 18.25 wahlweise JJJJ-MM-TT HH:MM) ; Bemerkung`, siehe 5.4. Der Quickcheck schreibt nie in eine Sperrliste. |
 
 ## 8. Regeldatei, Custom-Datei, Herkunft
 

@@ -2,6 +2,26 @@
 
 English summary. The German version [CHANGELOG.de.md](CHANGELOG.de.md) is leading and carries the full detail per version; this file is brought in line at the latest with each release. Full release notes per release: `docs/releases/` (also the text of the GitHub release). The rule changelog `ns_quickcheck.rules.changelog.md` is kept in German only.
 
+## v18.28 (2026-12-10)
+
+README fix: the command policy for the service user contained `?`. The NetScaler CLI does not take the character, so the stored policy only allowed `whoami`; `show ns simpleacl` and `show ns runningConfig` were rejected. The policy uses `*` now, section 3.1 describes the check and the replacement for existing installations. A rejected `show ns runningConfig` is a WARN instead of INFO. Stock state: 14.1-73.66 no longer ships `ns_monuploadd_err.pl`; if the file is missing there, that is OK, if it exists, yellow; if it is missing on a build without an entry, an INFO is shown instead of nothing. Comparison with the last run: "Gone" precedes the vanished findings. Rules stand 2026-12-10b: target build 14.1-73.66 (published build according to a lab installation), condition of CVE-2026-120866 without a word boundary. Details: `docs/releases/v18.28.md`.
+
+## v18.27 (2026-12-10)
+
+Rules stand 2026-12-10: Citrix bulletin CTX697390 of 2026-12-10 with eleven CVEs per train (CVE-2026-141111 to 141121), fixed from 14.1-73.64, 13.1-64.43, 14.1-FIPS 73.64 and 13.1-FIPS 37.296. CVE-2026-141120 and 141121 apply without a configuration condition: every appliance below the fix build turns red with `UPDATE`. CVE-2026-141110 concerns the NetScaler SVM and cannot be checked. `RELEASED_14_1` is empty, the report names the fix build of the bulletin as the target. Script and catalogs are unchanged apart from the version number. Details: `docs/releases/v18.27.md`.
+
+## v18.26 (2026-12-02)
+
+Fix for 18.25: the script crashed on the appliance in block 5 with "Segmentation fault". The cause were two new commands that started at top level with a brace group in front of a pipe; the parser of the appliance shell fails on that. Both are written without a brace group, function and output are the same. `release.sh` rejects the form from now on, the README names `sh -n ns_quickcheck.sh` as a step after copying. Only the script changed; rules stand 2026-11-29 and catalogs as in 18.25. Details: `docs/releases/v18.26.md`.
+
+## v18.25 (2026-12-02)
+
+Service accounts: `SERVICE_USERS` takes local system users of other tools out of the yellow "system users besides nsroot" and out of the red of the config diff; their lines stay visible as INFO, a new or changed command policy of a service account is yellow, a binding to `superuser` stays a finding. Simple ACLs: rules are counted instead of output lines, a failed query is a WARN; the finding "block not effective" shows per address the rule with origin (`QUICKCHECK_BLOCK_ACL_PREFIX`, default `qcb_`), port, remaining lifetime and hits as well as the list of the block line, and "No simple ACL active" for lines of the block script without a rule. Block date optionally with a time (`YYYY-MM-DD HH:MM`), which makes the block day decidable. Hints of the yellow finding per group, without a fixed file name. Comparison with the last run only for the same window. Changed behaviour: the command policy of the own service user (`cp_<CLI_USER>_ro`) was INFO in the config diff and is yellow now; the text "Simple ACLs present: n line(s)" is gone. Rules stand 2026-11-29 unchanged; catalogs changed; two new parameters. Details: `docs/releases/v18.25.md`.
+
+## v18.24 (2026-12-01)
+
+Second block list: `QUICKCHECK_BLOCK_LIST` (default `/var/nssnapshot/ns_quickcheck_block.blocked_ips`) is read in addition to `ns_quickcheck.blocked_ips`; if an address has several lines the latest block date applies, a block date in the future is invalid. RESULT with `version=` and `block_list=`. Address lists: account counts for all AAA addresses (values that were empty are now filled), new columns `grund`, `konto_adressen`, `konten_norm` appended; `konten` counts unchanged. Interfaces for reading tools in README 7.3.
+
 ## v18.23 (2026-12-01)
 
 HTML report in the ceterion layout: header with the embedded logo, colours of the ceterion palette, footer with version, rules stand and project address. Finding colours and protection (escaping, no script, Content-Security-Policy) unchanged; text report, JSON and lists unchanged.

@@ -15,6 +15,7 @@ Which section is for whom: **Operators** (the admin who runs the script): 1 to 7
    ```
    mkdir -p /var/nssnapshot && cd /var/nssnapshot
    chmod 600 ns_quickcheck.sh ns_quickcheck.rules ns_quickcheck.msg.*
+   sh -n ns_quickcheck.sh; echo $?     # parses without executing: 0 expected; repeat after every script update
    sh ns_quickcheck.sh --lang en
    ```
 3. Read the exit code (`echo $?` right after the run): 0 `OK`, 1 `INVESTIGATE`, 2 `UPDATE` or `FORENSICS_FIRST`, 3 aborted with the reason on stderr (rules file missing, core variable missing, option without value), 4 another run is active (run lock, no report). 1 and 2 are verdicts, not errors. If the run aborts without a `RESULT` line, repeat it with `sh -x ns_quickcheck.sh --no-out 2>/tmp/qc_trace.txt >/tmp/qc_out.txt` and send both files anonymized (`--anon`, section 5.3).
@@ -26,14 +27,14 @@ Which section is for whom: **Operators** (the admin who runs the script): 1 to 7
 A clean run looks like this (offline run against the `clean` fixture from the repo, refreshed by `docs/tools/readme-example.sh` at every release; online the header shows `mode=online` and the logs come from the appliance):
 
 ```
-ns_quickcheck 18.23  host=gw-01  mode=offline  window=72h  rules=2026-11-29  cli=none  2026-12-01 14:05:51 UTC
+ns_quickcheck 18.28  host=gw-01  mode=offline  window=72h  rules=2026-12-10b  cli=none  2026-12-10 15:03:16 UTC
   [INFO]  Language en; 0 keys without translation (shown in German)
 Source: /var/nssnapshot/tmp/set
 Whitelist: not present (/var/nssnapshot/ns_quickcheck.whitelist). All findings unfiltered
 
 == 1 Build ==
-  [OK]    Build 14.1-73.57 contains all 41 fix(es) for 14.1 from the rules file
-  [INFO]  Last boot: 2026-10-06 12:55 (56 days)
+  [OK]    Build 14.1-73.64 contains all 52 fix(es) for 14.1 from the rules file
+  [INFO]  Last boot: 2026-10-06 12:55 (65 days)
 
 == 2 Exposure ==
   [OK]    No SAML SP/IdP - SAML-dependent CVEs not relevant
@@ -62,8 +63,8 @@ Open points:
   - Official Citrix IoC scan (Console or Support) as a second opinion if the appliance was exposed before the fix.
 
 
-Created with netscaler-quickcheck 18.23 (rules stand 2026-11-29), Apache 2.0, ceterion AG: ceterion.com/netscaler-quickcheck
-RESULT host=gw-01 build=14.1-73.57 mode=offline cli=none window=72h saml=0 vuln96=0 vuln_open=0 vuln63=0 vuln79=0 isn_open=0 traces=0 mitigation=0 unsaved=0 save_missing=0 compromise=0 red=0 yellow=1 orange=0 blocked_seen=0 trusted_seen=0 shell_sessions=0 shell_suspect=0 crashes=0 new=0 gone=0 lang=en coverage=partial action=INVESTIGATE rules=2026-11-29 script_sha256=23bc4feb182b8e376c22e77d8247217993ccb85425e5faf3d5aa55d137f21d38 rules_sha256=e1e7830f4eb1c4f7db0e47a795a66521e7195a6bd48b050d9dd12dcc2c8f78c5 msg_sha256=6ae8eac37ef588bad88a876f0b9436a017eaeba6f6dd092d39ba28fe70ae5c27 custom=none custom_sha256=none cve_custom=0 cve_conflict=0 runtime=0s
+Created with netscaler-quickcheck 18.28 (rules stand 2026-12-10b), Apache 2.0, ceterion AG: ceterion.com/netscaler-quickcheck
+RESULT host=gw-01 version=18.28 build=14.1-73.64 mode=offline cli=none window=72h saml=0 vuln96=0 vuln_open=0 vuln63=0 vuln79=0 isn_open=0 traces=0 mitigation=0 unsaved=0 save_missing=0 compromise=0 red=0 yellow=1 orange=0 blocked_seen=0 block_list=missing trusted_seen=0 shell_sessions=0 shell_suspect=0 crashes=0 new=0 gone=0 lang=en coverage=partial action=INVESTIGATE rules=2026-12-10b script_sha256=dcfe495448a18e4bbdda81b017b0820df93b4603e7940dcc7b9aa6222f294ceb rules_sha256=07f6801dde3692eb40f1d64b82ae28301d22b10e4aff432fc29c2bc4f47643d6 msg_sha256=75826975b52c5dbcfacd4e294b326083811bf23f5476884aec2eb7cc8cb76b54 custom=none custom_sha256=none cve_custom=0 cve_conflict=0 runtime=0s
 ```
 
 The block headings read: 1 Build, 2 Exposure, 3 Mitigation, 4 attack traces, 5 quick compromise check, 6 verdict.
@@ -124,12 +125,14 @@ cat /var/nssnapshot/ns_quickcheck.secret
 Step 2, CLI: policy, user, binding (insert the password from step 1, then close the CLI session)
 ```
 show system parameter
-add system cmdPolicy cp_ns-quickcheck_ro ALLOW "(^whoami$)|(^show\s+(aaa\s+session|ns\s+runningConfig|ns\s+simpleacl|responder\s+policy|vpn\s+trafficPolicy)(\s+.*)?$)|(^stat\s+denylist\s+global(\s+.*)?$)"
+add system cmdPolicy cp_ns-quickcheck_ro ALLOW "(^whoami$)|(^show\s+(aaa\s+session|ns\s+runningConfig|ns\s+simpleacl|responder\s+policy|vpn\s+trafficPolicy)(\s+.*)*$)|(^stat\s+denylist\s+global(\s+.*)*$)"
 add system user ns-quickcheck <PASSWORD> -externalAuth DISABLED -allowedManagementInterface CLI -timeout 300 -maxsession 1
 bind system user ns-quickcheck cp_ns-quickcheck_ro 100
 save ns config
 ```
 `localAuth` in `show system parameter` must be `ENABLED`. The built-in policy `read-only` is not sufficient, it excludes `show ns runningConfig`.
+
+**No `?` in the policy.** The NetScaler CLI treats `?` as the help key and does not take the character; a pasted policy with `(\s+.*)?$` is stored as `(\s+.*)$` and then only allows commands with an argument. `whoami` runs, `show ns simpleacl` and `show ns runningConfig` are rejected. That is why the policy above uses `*`. Up to 18.27 this section showed the version with `?`. Check existing installations: `show system cmdPolicy cp_ns-quickcheck_ro`; if a character is missing after `(\s+.*)` and before the `$`, replace the policy with `set system cmdPolicy cp_ns-quickcheck_ro ALLOW "<pattern as above>"` and save. From 18.28 a rejected query shows a WARN line in the report.
 
 Step 3, shell as root: test without side effects. The login target is `127.0.0.1` (or the NSIP); with `%%`, `nscli` runs as the internal user and the account stays unused. That was the case up to 18.12; create policy and test as shown here.
 ```
@@ -140,7 +143,7 @@ PW=$(cat /var/nssnapshot/ns_quickcheck.secret)
 /netscaler/nscli -s -U 127.0.0.1:ns-quickcheck:$PW "show ns version"; echo RC=$?
 unset PW
 ```
-Expected: `UserName: "ns-quickcheck"` with RC=0; `Invalid username or password` with RC=1; output with RC=0; `Not authorized to execute this command` with RC=1 (`show ns version` is deliberately not in the policy). Never pick a command with side effects as the negative test. `-maxsession 1` is enough, the script issues its commands one after another. An `sh -x` trace of the script contains the password; do not share it.
+All four calls are mandatory, the third shows whether the policy was stored completely. Expected: `UserName: "ns-quickcheck"` with RC=0; `Invalid username or password` with RC=1; output with RC=0; `Not authorized to execute this command` with RC=1 (`show ns version` is deliberately not in the policy). Never pick a command with side effects as the negative test. `-maxsession 1` is enough, the script issues its commands one after another. An `sh -x` trace of the script contains the password; do not share it.
 
 Step 4: add to `ns_quickcheck.conf` (`CLI_USER`, `CLI_SECRET_FILE`, `CLI_TARGET` if needed, default `127.0.0.1`), then run once; the header line shows `cli=nscli (ns-quickcheck)`. Before the first query the script checks with `whoami` who it is logged in as; if the name differs from `CLI_USER`, the CLI layer stays off and the header names the reason.
 ```
@@ -185,6 +188,9 @@ Optional, next to the script, 600; one line per setting `NAME=value`, missing li
 | `REPORT_ARCHIVE` | empty | `day`: pack the report files of completed days into `ns_quickcheck_<host>_<YYYYMMDD>.tar.gz`, one per day (for frequent runs, e.g. hourly); empty = off |
 | `REPORT_UNPACKED_HOURS` | 48 | runs stay unpacked for at least this long (always whole days) |
 | `REPORT_HTML` | 0 | `1`: additionally write `<report>.html` and its anon version per run (18.22, see 4.3) |
+| `QUICKCHECK_BLOCK_LIST` | `/var/nssnapshot/ns_quickcheck_block.blocked_ips` | block list of the block script netscaler-quickcheck-block, read in addition to `ns_quickcheck.blocked_ips` (18.24, see 5.4); a missing file is not an error; empty = do not read |
+| `QUICKCHECK_BLOCK_ACL_PREFIX` | `qcb_` | name prefix of the simple ACLs of the block script (18.25). It only decides the origin shown at the block finding and in the count; rule and address are matched by `srcIP`. Empty = no origin shown |
+| `SERVICE_USERS` | empty | local system users of other tools, separated by spaces (18.25, see block 5): no yellow "system users besides nsroot", account and binding lines in the config diff are INFO. `CLI_USER` always counts as a service account |
 | `LOCK_MAX_MIN` | 120 | run lock: an older lock counts as stale and is taken over |
 | `OWN_DOMAINS` | empty | own registrable domains, separated by spaces, internal AD domains included (`"company.com company.local"`). Everything below them counts as own and is masked in the anon versions, subdomains included. Entries without a dot, bare endings (`com`, `co.uk`) and addresses are rejected and named in the header |
 | `ACCESS_LOG_MAX_MB` | 200 | upper limit for `httpaccess*` files read, newest first |
@@ -310,6 +316,14 @@ For each run the script writes `ns_quickcheck_<host>_<time>_ips.tsv` to the repo
 | `outbound_hit` | active connection to a known attacker address | high |
 | `blocked_leak` | address from `ns_quickcheck.blocked_ips`, seen again on a day after its block date (18.22; the red finding "block not effective", complete); `count` = events after the block date; not in the share file | high (already blocked by the operator) |
 
+**Columns of the run list.** `kategorie`, `adresse`, `anzahl`, `beobachtung`, `gesperrt`, `konten`, `konten_ok`, `fehl_ohne_konto`, appended since 18.24 `grund`, `konto_adressen`, `konten_norm`. Since 18.24 the account counts are filled for every address with an AAA event, also for an address with a single account; empty still means "not computed", not 0.
+
+| Column | Meaning |
+|---|---|
+| `grund` | why the address is listed: `machine_rate` (rate), `machine_accounts` (many accounts), `machine_net` (neighbour in the same /24), `sleeper`, `bf_account` (hits an account that counts as a brute-force target), for `injection_source` `injection_access` (confirmed in the access log) or `injection_line` (from the finding line, not confirmed). With several reasons the strongest applies, in this order. |
+| `konto_adressen` | `bf_account` only: this many addresses hit the same account. The value describes the account, not the address; an address with `konten=1` can be a device with an old password. |
+| `konten_norm` | like `konten`, but without the suffix `@domain`: `user` and `user@domain` count as one account. `konten` itself counts unchanged as since 18.16. |
+
 In addition, the script keeps the cumulative list `ns_quickcheck_observed_ips.tsv` per appliance in the same directory, updated with every run and never deleted by the report retention, with eleven columns: `kategorie` (category), `adresse` (address), `anzahl_zuletzt` (hits in the last run), `zuletzt_fenster_h`, `anzahl_max`, `max_fenster_h`, `tage` (calendar days with observations, several runs on one day count once), `zuerst_gesehen` (first seen), `zuletzt_gesehen` (last seen), `beobachtung` (observation), `gesperrt` (blocked: remark and date from the blocklist; internal, remove before passing on). No totals: every run reads the same logs again. The same address can appear in two categories; those are two roles. The terminal line "Adressliste dieses Laufs: n Einträge, davon m neu gegenüber dem Bestand" (address list of this run: n entries, m of them new) is the line an admin acts on: an address that has been requesting dropper paths daily for weeks is a different finding from one that shows up for the first time today.
 
 For firewall import: `grep -v '^#' ns_quickcheck_observed_ips.tsv | cut -f2 | sort -u` returns the plain address list.
@@ -351,7 +365,7 @@ One line per address or network, fields separated by semicolons (spaces do not m
 | Field | Mandatory | Content | Appears in |
 |---|---|---|---|
 | 1 address or network | yes | IPv4 or CIDR (`/24`); no IPv6 | finding lines, anon report, address lists |
-| 2 since | for ORANGE | `YYYY-MM-DD`, the day from which the block is effective; empty = only marked | finding lines ("Sperre ab 2026-10-21", blocked since), anon report, address lists |
+| 2 since | for ORANGE | `YYYY-MM-DD`, the day from which the block is effective; from 18.25 optionally with a time `YYYY-MM-DD HH:MM` (local time of the appliance); empty = only marked | finding lines ("Sperre ab 2026-10-21", blocked since), anon report, address lists (always the date only there) |
 | 3 remark | no | internal: where the block is, ticket, colleague, reason | original report (`[Bemerkung: ...]`) and address lists, never anon versions |
 
 Finding text: `203.0.113.126: Sperre ab 2026-10-21 [Bemerkung: ...], letzte Beobachtung 2026-10-20, 12 Request(s)`; in the anon version without the remark part. Lines without a valid IPv4 address are listed in the header line with their line number, lines without a date are named since 18.21 in a WARN line of their own with line numbers (20 at most), plus a yellow finding; the run does not abort because of them. ACLs of the appliance (`add ns simpleacl`, `add ns acl` with DENY) are added automatically as blocked without a date. Maintenance: enter the firewall's date, not the report's; a lifted block means deleting the line. If the date of an observation cannot be determined (log line without a readable timestamp), the report says so and assesses it as not blocked.
@@ -370,7 +384,7 @@ Effect, as a fourth level ORANGE "abgedeckt" (covered):
 | Situation | Level |
 |---|---|
 | Event on a day after the block date | RED |
-| Event only on the block day (the list has no time of day) | YELLOW |
+| Event only on the block day, entry without a time | YELLOW |
 | Entry without a block date, or appliance ACL from `ns.conf` | YELLOW (before or after the block cannot be decided) |
 | Events only before the block date, address never seen | no finding |
 
@@ -379,6 +393,22 @@ Red does not mean compromised here: the ACTION line becomes at least `INVESTIGAT
 Orange counts neither as a trace nor as a sign of compromise. If only orange findings remain, the verdict is `OK` with the note that the next run checks whether the blocks hold. Without a date (appliance ACL, empty field) an address is only marked ("gesperrt, Datum unbekannt: nur markiert", blocked, date unknown: only marked), not covered. Address lists get the column `gesperrt` (`bemerkung|seit`, internal, remove before passing on), RESULT gets the fields `orange=` and `blocked_seen=`, the JSON gets the list `orange` and `blocked` per address.
 
 The script does not set any block and does not check whether the firewall rule exists; the file documents what the operator says, and the access log shows whether it is true.
+
+**Second block list and several lines per address (18.24).** The quick check additionally reads the file named in `QUICKCHECK_BLOCK_LIST`, by default `/var/nssnapshot/ns_quickcheck_block.blocked_ips`. It has the same format and the same checks as `ns_quickcheck.blocked_ips` and is meant for the block script netscaler-quickcheck-block: the operator maintains his file, the block script writes its own and never the operator's. The quick check reads this file as a block list only; it does not call the block script. A missing file is not an error; an empty file gives an INFO in the header.
+
+**Block date with a time (18.25).** If the field `since` carries a time (`2026-12-02 07:15`, also with `T` as separator and with seconds), the minute applies: events after it are red, events before it are no finding, on the block day as well. A time in the future is invalid. ORANGE "covered" and the column `gesperrt` of the address lists keep working with the date. Versions before 18.25 treat an entry with a time as "without a date".
+
+**Simple ACL at the block finding (18.25).** With the CLI layer the quick check reads `show ns simpleacl` and notes the rule for each address of the red and the yellow finding: `Simple ACL active (block script): port 443, 78 min left, hits 0`. Rule and address are matched by the source address of the rule (`srcIP`), not by the rule name; the prefix from `QUICKCHECK_BLOCK_ACL_PREFIX` only decides between "block script" and "other rule". With several rules per address the note lists all ports, the smallest remaining lifetime and the sum of the hits. Each line also names the list the applying block line comes from.
+
+| State at the address | Meaning |
+|---|---|
+| Events after the block, rule active, hits 0 | the traffic bypasses the rule, for example on another port |
+| Events after the block, rule active, hits above 0 | the rule works, part of the traffic arrives another way |
+| Events after the block, "No simple ACL active" | lifetime expired or rule never set: renew the block |
+
+A simple ACL with a lifetime no longer exists once it has expired; the line in the block list stays. "No simple ACL active" therefore appears only for lines from the list of the block script, because a block from `ns_quickcheck.blocked_ips` may exist elsewhere (firewall, responder). Addresses of that list without an active rule and without an event are named as a number in an INFO line, with no finding. The values are the state at the time of the run. Without the CLI layer the note is omitted; if the query fails, block 5 shows a WARN line. The quick check cannot tell port 80 from 443 in the access log: if a rule covers 443 only, a request on port 80 can raise the red finding.
+
+If an address appears in several lines, also across both files or as a single address and inside a network, the line with the latest block date applies; a line with a date takes precedence over one without. This holds for "block not effective" and for ORANGE "covered". A block date in the future is invalid: the line is skipped and named in the header with its line number, so that a typo cannot hide leaks.
 
 ### 5.5 Trusted list: addresses whose behaviour is wanted
 
@@ -478,11 +508,15 @@ The assessments machine, user and unclear appear in the output as "Maschine", "N
 | active connection to download host or attacker address (IOC `ip`, `dom`) | red |
 | changes from `ns.conf.0` to `ns.conf` on security-relevant objects; unsaved lines (CLI layer) | yellow; red for user, auth or policy lines |
 | `--compare`: web files, system users, listeners new since the snapshot | yellow; red for new users |
-| local system users besides `nsroot`, service user and whitelist `user:` | yellow; known backdoor accounts red |
-| suspicious processes (`SUSPECT_PROC_RE`) with parent check; stock hash of `ns_monuploadd_err.pl` | info for a stock parent, otherwise red; red on hash mismatch |
+| local system users besides `nsroot`, service user, `SERVICE_USERS` and whitelist `user:` | yellow; known backdoor accounts red |
+| suspicious processes (`SUSPECT_PROC_RE`) with parent check; stock hash of `ns_monuploadd_err.pl`; from 18.28 the stock state per build also knows "not present" (14.1-73.66 no longer ships the file) | info for a stock parent, otherwise red; red on hash mismatch; yellow if the file exists although the build does not ship it; INFO if it is missing without an entry |
 | EPA default `NO_AUTH`; `/bin/sh` setuid | red |
 
 False positives (own monitoring, theme edits, service accounts) are excluded per appliance with `ns_quickcheck.whitelist`: one rule per line `<type>:<regex>`, types `user`, `listener`, `path`, `cron`, `webfile`.
+
+**Service accounts (18.25).** Local system users of other tools, such as the block script, are listed in `SERVICE_USERS` in `ns_quickcheck.conf`. For them and for `CLI_USER`: no yellow "system users besides nsroot"; their account and binding lines in the comparison of `ns.conf.0` with `ns.conf` are INFO and stay visible word for word; in the unsaved changes they do not raise red. Two things remain findings: a new or changed command policy bound to a service account is yellow (it defines what the account may do), and binding a service account to `superuser` is reported as for any other account. The report header names the accounts entered. The quick check recognises the policy of a service account by its binding in `ns.conf`, not by its name.
+
+**Simple ACLs (18.25).** With the CLI layer: `Simple ACLs: n rule(s), m with a lifetime, k from the block script (prefix qcb_)`. Rules are counted; up to 18.24 it was output lines. If `show ns simpleacl` fails, the message of the appliance is shown as a WARN.
 
 ### Block 6 Verdict
 
@@ -505,6 +539,10 @@ Section 7.
 
 Two rules that override the findings: `coverage=partial` (above) never makes the verdict `OK` but `INVESTIGATE`, with the line "Nicht vollständig geprüft" (not fully checked); orange findings (covered by blocks) do not count as traces, a run with only orange is `OK`.
 
+Since 18.24 the line carries two more fields: `version=` (script version as a plain value, for example `18.24`) and `block_list=` (what happened to the file named in `QUICKCHECK_BLOCK_LIST`: number of valid lines read, `missing`, `off` or `ignored`).
+
+The fields `new=` and `gone=` compare the red and yellow findings with the last run in the report directory. From 18.25 only the last run with the same window (`window=`) counts, because another window shows other findings without anything having changed. If there is no such run, the comparison is skipped with an INFO line and both fields are 0. Runs already packed by `REPORT_ARCHIVE` are not read.
+
 ### 7.2 JSON
 
 ```
@@ -517,6 +555,20 @@ Two rules that override the findings: `coverage=partial` (above) never makes the
   "orange": [ { "text": "...", "details": [ "..." ] } ] }
 ```
 URLs are defanged (`hxxp`); addresses are not masked. The JSON is meant for ticket systems and the collector; what leaves the organization is the `_anon.json`.
+
+### 7.3 Interfaces for reading tools
+
+Tools such as netscaler-quickcheck-block or the collector read what the quick check writes. The following formats are interfaces. They change only with a note in the changelog; new fields and columns are appended.
+
+| Interface | Fixed |
+|---|---|
+| RESULT line | one line, starts with `RESULT `, fields as `name=value` without spaces in the value, the same in both languages. Version and rules stand: `version=` and `rules=`. The header line of the report depends on the language and is not an interface. |
+| JSON | `version`, `host`, `ts`, `result` (the fields of the RESULT line), `observed_ips`, findings with `code` |
+| Run lock | directory `ns_quickcheck.lock` in the report directory with `pid` and `since`. While it exists a quick check is running; the cumulative lists are rewritten during that time. |
+| Run list `<report>_ips.tsv` | columns in the order of 5.2, comment lines with `#` |
+| Cumulative list `ns_quickcheck_observed_ips.tsv` | columns 1 to 13 unchanged since 18.16 (12 `konten_max`, 13 `konten_ok_max`), since 18.24 also 14 `grund`, 15 `konto_adressen_max`, 16 `konten_norm_max` |
+| Categories | `payload_download_host`, `injection_source`, `dropper_requester`, `outbound_hit`, `webshell_hit`, `webshell_probe`, `webserver_direct`, `mgmt_access`, `csp_scanner`, `crash_trigger`, `shell_source`, `ssh_bruteforce`, `ssh_login_external`, `aaa_bruteforce`, `aaa_hit`, `aaa_sleeper`, `aaa_shared`, `aaa_late_user`, `aaa_factor_ok`, `blocked_leak`. With the prefix `trusted_` the address is in the trusted list; for trusted AAA addresses `trusted_aaa_` is followed by the classification of the address in lower case. A tool should skip unknown categories. |
+| Block lists | `address_or_network ; since (YYYY-MM-DD, from 18.25 optionally YYYY-MM-DD HH:MM) ; note`, see 5.4. The quick check never writes to a block list. |
 
 ## 8. Rules file, custom file, provenance
 

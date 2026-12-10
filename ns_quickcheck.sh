@@ -16,7 +16,7 @@
 # NetScaler ADC / Gateway - Sicherheits-Triage auf der Appliance: ein Lauf, ein Verdict. Entstanden fuer CTX697096,
 # CTX697174 und CTX697191, gebaut fuer die Bulletins danach.
 #
-# Version : 18.23 (2026-12-01)
+# Version : 18.28 (2026-12-10)
 # Autor   : ceterion AG, Jens Miltenberger
 # Plattform: NetScaler 13.1 / 14.1 (FreeBSD), /bin/sh. Offline auch Linux/macOS/WSL.
 # Dateien : ns_quickcheck.conf (optional), ns_quickcheck.rules, ns_quickcheck.whitelist (optional)
@@ -66,6 +66,11 @@
 # Exit-Codes: 0 OK, 1 INVESTIGATE, 2 UPDATE oder FORENSICS_FIRST, 3 Fehler
 #
 # Changelog: eine Zeile je Version; Details, Hashes und Teststatus in docs/releases/v<version>.md (ab 17.29)
+#   18.28  2026-12-10 Stock-Stand "absent" und fehlende Stock-Datei gemeldet, runningConfig ohne Ausgabe als WARN, Vergleich: Weggefallen vor den Zeilen, Regelstand 2026-12-10b docs/releases/v18.28.md
+#   18.27  2026-12-10 Regelstand 2026-12-10 (CTX697390: 11 CVEs je Train, Fix 14.1-73.64 / 13.1-64.43), Script sonst unveraendert docs/releases/v18.27.md
+#   18.26  2026-12-02 Parser-Absturz der Appliance-Shell aus 18.25 behoben (Klammergruppe am Zeilenanfang vor einer Pipe) docs/releases/v18.26.md
+#   18.25  2026-12-02 SERVICE_USERS, Simple ACLs als Regeln gezaehlt und am Sperr-Befund vermerkt (QUICKCHECK_BLOCK_ACL_PREFIX), Sperrdatum mit Uhrzeit, Hinweise je Gruppe, Vergleich nur bei gleichem Fenster docs/releases/v18.25.md
+#   18.24  2026-12-01 zweite Sperrliste (QUICKCHECK_BLOCK_LIST), juengstes Sperrdatum gilt, RESULT mit version= und block_list=, Kontozahlen fuer alle AAA-Adressen, Spalten grund/konto_adressen/konten_norm docs/releases/v18.24.md
 #   18.23  2026-12-01 HTML-Report im ceterion-Layout (Logo eingebettet, Palette, Kopf und Fuss) docs/releases/v18.23.md
 #   18.22  2026-12-01 HTML-Report (REPORT_HTML=1, --html <datei>), Kategorie blocked_leak in den Adresslisten docs/releases/v18.22.md
 #   18.21  2026-12-01 Sperre greift nicht als Rot ueber alle Quellen (Access-Log, AAA, SSH), Sperrliste ohne Datum als WARN und Gelb docs/releases/v18.21.md
@@ -169,7 +174,7 @@
 PATH=/netscaler:/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin; export PATH
 LC_ALL=C; export LC_ALL
 umask 077
-VERSION="18.23"; RULES_MIN="2026-10-23"   # aeltere Regeldateien laufen, aber Pruefungen ohne ihre Variablen entfallen
+VERSION="18.28"; RULES_MIN="2026-10-23"   # aeltere Regeldateien laufen, aber Pruefungen ohne ihre Variablen entfallen
 SELF="$0"; case "$SELF" in /*) ;; *) SELF="$(pwd)/$SELF" ;; esac
 SELFDIR=$(cd "$(dirname "$SELF")" 2>/dev/null && pwd || dirname "$SELF")
 BASE_DIR=/var/nssnapshot
@@ -183,6 +188,9 @@ REPORT_ARCHIVE=""       # day = Reportdateien abgeschlossener Tage je Tag in ein
 REPORT_HTML=0           # 1 = je Lauf zusaetzlich einen HTML-Report schreiben (18.22): <report>.html und die anon-Fassung, farbig, Details aufklappbar
 REPORT_UNPACKED_HOURS=48  # so lange bleiben Laeufe mindestens ungepackt (immer ganze Tage; der juengste Lauf und die kumulierten Listen bleiben stets offen)
 LOCK_MAX_MIN=120        # Laufsperre: eine Sperre, die aelter ist, gilt als verwaist und wird uebernommen
+QUICKCHECK_BLOCK_LIST="$BASE_DIR/ns_quickcheck_block.blocked_ips"   # Sperrliste des Sperr-Scripts netscaler-quickcheck-block (18.24), gleiches Format wie ns_quickcheck.blocked_ips; leer = nicht lesen
+QUICKCHECK_BLOCK_ACL_PREFIX="qcb_"   # Namensanfang der Simple ACLs des Sperr-Scripts (18.25), nur fuer die Angabe der Herkunft; die Zuordnung Regel zu Adresse laeuft ueber srcIP; leer = keine Herkunftsangabe
+SERVICE_USERS=""        # lokale System-User anderer Werkzeuge, durch Leerzeichen getrennt (18.25): kein Gelb "System-User neben nsroot", ihre Konto- und Bindungszeilen im Config-Diff sind INFO; CLI_USER gilt immer als Service-Konto
 OWN_DOMAINS=""          # eigene registrierbare Domains des Betreibers, durch Leerzeichen getrennt, auch interne AD-Domains (18.20): alles darunter gilt als eigen und wird im anon-Report maskiert
 LINE_MAX=400            # Zeichen je Logzeile in Terminal und Report; 0 = ungekuerzt
 AAA_FAIL_IP=5           # Gateway-Anmeldefehler: ab so vielen Fehlversuchen von einer Adresse im Fenster Gelb
@@ -914,33 +922,73 @@ cgc() { grep -icE -e "$1" "$NSCONF" 2>/dev/null; }
 state_or() { _n="$1"; shift; if [ "$MODE" = offline ]; then cat "$STATE/$_n.txt" 2>/dev/null; else "$@" 2>/dev/null; fi; }
 # JSON-Befundlisten (eine Zeile je Befund, defanged, ohne Farben)
 JRED="$WORK/red.txt"; JYEL="$WORK/yel.txt"; JFIND="$WORK/findings.tsv"; JIPS="$WORK/ips.tsv"; : > "$JRED"; : > "$JYEL"; : > "$JFIND"; : > "$JIPS"
-# ip_note <kategorie> <adresse> [anzahl] [quelle]: beobachtete fremde Adresse fuer die Adressliste; eigene und private Adressen nicht
+# ip_note <kategorie> <adresse> [anzahl] [quelle] [konten] [konten_ok] [fehl_ohne_konto] [grund] [konto_adressen] [konten_norm]:
+# beobachtete fremde Adresse fuer die Adressliste; eigene und private Adressen nicht. grund, konto_adressen, konten_norm seit 18.24.
 ip_note() { case "$2" in 10.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*|127.*|0.*|169.254.*) return ;; esac
   _ti=$(trusted_info "$2" 2>/dev/null)
-  if [ -n "$_ti" ]; then printf 'trusted_%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "${3:-1}" "${4:-} (trusted$( [ -n "${_ti#*|}" ] && echo "$(msg TRUST_UNTIL_FRAG "${_ti#*|}"): ${_ti%%|*})")" "$(blocked_info "$2")" "${5:-}" "${6:-}" "${7:-}" >> "$JIPS"; trust_event "$2" "$1: ${3:-1} (${4:-})"
-  else printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "${3:-1}" "${4:-}" "$(blocked_info "$2")" "${5:-}" "${6:-}" "${7:-}" >> "$JIPS"; fi; }
-# aaa_counts <ip>: "konten<TAB>konten_ok<TAB>fehl_ohne_konto" aus aaa_ip.txt (18.16); leer, wenn die Adresse dort fehlt
-aaa_counts() { awk -F'\t' -v ip="$1" '$1==ip { print $3 "\t" $13 "\t" $20; exit }' "$WORK/aaa_ip.txt" 2>/dev/null; }
-ip_note_aaa() { _ac=$(aaa_counts "$2"); ip_note "$1" "$2" "$3" "$4" "$(printf '%s' "$_ac" | cut -f1)" "$(printf '%s' "$_ac" | cut -f2)" "$(printf '%s' "$_ac" | cut -f3)"; }
-# Sperrliste des Betreibers: ns_quickcheck.blocked_ips neben dem Script oder --blocked <pfad> (adresse_oder_netz ; seit ; Bemerkung); dazu ACLs der Appliance
-[ -n "$BLOCKED_FILE" ] || BLOCKED_FILE="$SELFDIR/ns_quickcheck.blocked_ips"; crlf_clean BLOCKED_FILE; BLOCKED_TAB="$WORK/blocked.tsv"; : > "$BLOCKED_TAB"
+  if [ -n "$_ti" ]; then printf 'trusted_%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "${3:-1}" "${4:-} (trusted$( [ -n "${_ti#*|}" ] && echo "$(msg TRUST_UNTIL_FRAG "${_ti#*|}"): ${_ti%%|*})")" "$(blocked_info "$2")" "${5:-}" "${6:-}" "${7:-}" "${8:-}" "${9:-}" "${10:-}" >> "$JIPS"; trust_event "$2" "$1: ${3:-1} (${4:-})"
+  else printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "${3:-1}" "${4:-}" "$(blocked_info "$2")" "${5:-}" "${6:-}" "${7:-}" "${8:-}" "${9:-}" "${10:-}" >> "$JIPS"; fi; }
+# aaa_counts <ip>: "konten<TAB>konten_ok<TAB>fehl_ohne_konto<TAB>konten_norm" aus aaa_cnt.tsv. Bis 18.23 aus aaa_ip.txt und damit nur fuer
+# Adressen ueber den Adress-Schwellen; seit 18.24 fuer jede Adresse mit AAA-Ereignis (gleiche Zaehlweise), leer nur ohne AAA-Auswertung.
+# konten_norm zaehlt die Konten ohne das Suffix @domain (user und user@domain sind dort ein Konto); konten bleibt wie seit 18.16.
+aaa_counts() { awk -F'\t' -v ip="$1" '$1==ip { print $2 "\t" $3 "\t" $4 "\t" $5; exit }' "$WORK/aaa_cnt.tsv" 2>/dev/null; }
+# ip_note_aaa <kategorie> <adresse> <anzahl> <quelle> [grund] [konto_adressen]
+ip_note_aaa() { _ac=$(aaa_counts "$2"); ip_note "$1" "$2" "$3" "$4" "$(printf '%s' "$_ac" | cut -f1)" "$(printf '%s' "$_ac" | cut -f2)" "$(printf '%s' "$_ac" | cut -f3)" "${5:-}" "${6:-}" "$(printf '%s' "$_ac" | cut -f4)"; }
+# Sperrlisten: Datei des Betreibers (ns_quickcheck.blocked_ips neben dem Script oder --blocked <pfad>) und seit 18.24 die Liste des
+# Sperr-Scripts (QUICKCHECK_BLOCK_LIST), beide im Format adresse_oder_netz ; seit ; Bemerkung (Tab als Trenner weiter erlaubt); dazu
+# ACLs der Appliance. Tabelle intern: adresse TAB bemerkung TAB seit TAB leer TAB quelle (op, qcb, acl) TAB uhrzeit. Seit 18.25 darf
+# das Feld seit eine Uhrzeit tragen (JJJJ-MM-TT HH:MM, Ortszeit der Appliance); Spalte 3 bleibt das Datum. Ein Sperrzeitpunkt in der
+# Zukunft ist ungueltig, die Zeile wird uebergangen. Der Quickcheck liest die Liste des Sperr-Scripts nur als Sperrliste; er ruft es nicht auf und liest sonst nichts davon.
+BLOCKED_TAB="$WORK/blocked.tsv"; : > "$BLOCKED_TAB"
+_btoday=$(perl -e '@t=localtime($ARGV[0]); printf "%04d-%02d-%02d", $t[5]+1900, $t[4]+1, $t[3]' "$NOW")
+_bnow=$(perl -e '@t=localtime($ARGV[0]); printf "%04d-%02d-%02d %02d:%02d", $t[5]+1900, $t[4]+1, $t[3], $t[2], $t[1]' "$NOW")
+# blocked_read <datei> <kuerzel>: Sperrliste in die Tabelle; blocked.<kuerzel>.info = ungueltig TAB ohne_datum TAB zeilen_ohne_datum TAB zukunft TAB gelesen
+blocked_read() {
+  awk -v today="$_btoday" -v now="$_bnow" -v src="$2" 'BEGIN { bad=""; nodate=0; fut=""; ok=0 } /^#/ || /^[[:space:]]*$/ { next }
+    { line=$0; if (index(line, ";")) { gsub(/\t/, " ", line); n=split(line, f, ";") } else n=split(line, f, "\t")
+      for (i=1;i<=n;i++) { gsub(/^[[:space:]]+|[[:space:]]+$/, "", f[i]) }
+      a=f[1]; sub(/\/.*/, "", a); if (n < 1 || a !~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/) { bad = bad NR " "; next }
+      seit=f[2]; zeit=""; bem=f[3]; for (i=4;i<=n;i++) bem = bem ";" f[i]
+      if (seit ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9][ T][0-2][0-9]:[0-5][0-9](:[0-5][0-9])?$/) { zeit=substr(seit, 12, 5); seit=substr(seit, 1, 10) }
+      if (seit ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/ && (seit > today || (zeit != "" && (seit " " zeit) > now))) { fut = fut NR " "; next }
+      if (seit !~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/) { if (seit != "" && seit !~ /^[0-9-]*$/) { bem = seit (bem != "" ? ", " bem : "") } nodate++; if (nodate <= 20) ndl = ndl NR " "; seit="" }
+      ok++; print f[1] "\t" bem "\t" seit "\t\t" src "\t" zeit > "/dev/stdout" }
+    END { printf "%s\t%d\t%s\t%s\t%d\n", bad, nodate, ndl, fut, ok > "/dev/stderr" }' "$1" >> "$BLOCKED_TAB" 2>"$WORK/blocked.$2.info"; }
+blocked_field() { cut -f"$2" "$WORK/blocked.$1.info" 2>/dev/null | sed 's/ $//'; }
+[ -n "$BLOCKED_FILE" ] || BLOCKED_FILE="$SELFDIR/ns_quickcheck.blocked_ips"; BLOCKED_NAME=$(basename "$BLOCKED_FILE"); crlf_clean BLOCKED_FILE
+BLOCKED_BAD=""; BLOCKED_NODATE=0; BLOCKED_NODATE_LINES=""; BLOCKED_FUTURE=""
 if [ -r "$BLOCKED_FILE" ]; then
   if perl -e '@s=stat($ARGV[0]) or exit 1; exit(($s[2] & 022) ? 1 : 0)' "$BLOCKED_FILE"; then
-    # Format: adresse_oder_netz ; seit ; Bemerkung  (Tab als Trenner weiter erlaubt); Tabelle intern: adresse TAB bemerkung TAB seit TAB leer
-    awk 'BEGIN { bad=""; nodate=0 } /^#/ || /^[[:space:]]*$/ { next }
-      { line=$0; if (index(line, ";")) { gsub(/\t/, " ", line); n=split(line, f, ";") } else n=split(line, f, "\t")
-        for (i=1;i<=n;i++) { gsub(/^[[:space:]]+|[[:space:]]+$/, "", f[i]) }
-        a=f[1]; sub(/\/.*/, "", a); if (n < 1 || a !~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/) { bad = bad NR " "; next }
-        seit=f[2]; bem=f[3]; for (i=4;i<=n;i++) bem = bem ";" f[i]
-        if (seit !~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/) { if (seit != "" && seit !~ /^[0-9-]*$/) { bem = seit (bem != "" ? ", " bem : "") } nodate++; if (nodate <= 20) ndl = ndl NR " "; seit="" }
-        print f[1] "\t" bem "\t" seit "\t" > "/dev/stdout" }
-      END { printf "%s\t%d\t%s\n", bad, nodate, ndl > "/dev/stderr" }' "$BLOCKED_FILE" >> "$BLOCKED_TAB" 2>"$WORK/blocked.info"
-    BLOCKED_BAD=$(cut -f1 "$WORK/blocked.info" | sed 's/ $//'); BLOCKED_NODATE=$(cut -f2 "$WORK/blocked.info"); BLOCKED_NODATE_LINES=$(cut -f3 "$WORK/blocked.info" | sed 's/ $//')
+    blocked_read "$BLOCKED_FILE" op
+    BLOCKED_BAD=$(blocked_field op 1); BLOCKED_NODATE=$(blocked_field op 2); BLOCKED_NODATE_LINES=$(blocked_field op 3); BLOCKED_FUTURE=$(blocked_field op 4)
     BLOCKED_PRESENT=1
   else echo "$(msg ERR_BLOCKED_WRITABLE "$BLOCKED_FILE")" >&2; fi
 fi
+# Liste des Sperr-Scripts: QCB_STATE = off (Parameter leer), missing (Datei fehlt), ignored (Rechte), sonst Zahl der gelesenen Zeilen
+QCB_LIST="${QUICKCHECK_BLOCK_LIST:-}"; QCB_STATE=off; QCB_NAME=""; QCB_BAD=""; QCB_NODATE=0; QCB_NODATE_LINES=""; QCB_FUTURE=""
+if [ -n "$QCB_LIST" ]; then
+  QCB_STATE=missing; QCB_NAME=$(basename "$QCB_LIST"); crlf_clean QCB_LIST
+  if [ -f "$QCB_LIST" ] && [ -r "$QCB_LIST" ]; then
+    if perl -e '@s=stat($ARGV[0]) or exit 1; exit(($s[2] & 022) ? 1 : 0)' "$QCB_LIST"; then
+      blocked_read "$QCB_LIST" qcb
+      QCB_BAD=$(blocked_field qcb 1); QCB_NODATE=$(blocked_field qcb 2); QCB_NODATE_LINES=$(blocked_field qcb 3); QCB_FUTURE=$(blocked_field qcb 4); QCB_STATE=$(blocked_field qcb 5)
+      case "$QCB_STATE" in ''|*[!0-9]*) QCB_STATE=0 ;; esac; BLOCKED_PRESENT=1
+    else echo "$(msg ERR_BLOCKED_WRITABLE "$QUICKCHECK_BLOCK_LIST")" >&2; QCB_STATE=ignored; fi
+  fi
+fi
+# Eintraege ohne Sperrdatum ueber beide Dateien: Text fuer Kopf und Befund; mit Dateinamen, sobald die zweite Liste beteiligt ist
+BLOCKED_NODATE_ALL=$(( ${BLOCKED_NODATE:-0} + ${QCB_NODATE:-0} )); BLOCKED_NODATE_TXT="$BLOCKED_NODATE_LINES"
+if [ "${QCB_NODATE:-0}" -gt 0 ]; then
+  BLOCKED_NODATE_TXT="$QCB_NAME: $QCB_NODATE_LINES"; [ "${BLOCKED_NODATE:-0}" -gt 0 ] && BLOCKED_NODATE_TXT="$BLOCKED_NAME: $BLOCKED_NODATE_LINES; $BLOCKED_NODATE_TXT"
+fi
+_ndshown=0; [ "${BLOCKED_NODATE:-0}" -gt 20 ] && _ndshown=20 || _ndshown=${BLOCKED_NODATE:-0}
+if [ "${QCB_NODATE:-0}" -gt 20 ]; then _ndshown=$((_ndshown + 20)); else _ndshown=$((_ndshown + ${QCB_NODATE:-0})); fi
+BLOCKED_NODATE_MORE=$((BLOCKED_NODATE_ALL - _ndshown))
 # ACLs der Appliance (DENY mit srcIP) gelten als Sperre "netscaler" ohne Datum: markiert, aber nicht abgedeckt
-cg '^add ns (simpleacl|acl6?|acl) ' | grep -i ' DENY' | grep -oE -- '-srcIP(6)? (= )?[0-9.]+(-[0-9.]+)?' | awk '{ v=$NF; sub(/-.*/, "", v); if (v ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/) print v "\tnetscaler\t\t" }' | sort -u >> "$BLOCKED_TAB"
+cg '^add ns (simpleacl|acl6?|acl) ' | grep -i ' DENY' | grep -oE -- '-srcIP(6)? (= )?[0-9.]+(-[0-9.]+)?' | awk '{ v=$NF; sub(/-.*/, "", v); if (v ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/) print v "\tnetscaler\t\t\tacl\t" }' | sort -u >> "$BLOCKED_TAB"
+# Juengstes Sperrdatum gilt (18.24): Tabelle nach Datum und Uhrzeit absteigend, undatierte Zeilen zuletzt; bei gleichem Datum bleibt die Reihenfolge
+# Betreiber, Sperr-Script, ACL. Alle Abfragen nehmen den ersten Treffer, also die Zeile mit dem juengsten Datum.
+sort -s -t"$(printf '\t')" -k3,3r -k6,6r "$BLOCKED_TAB" > "$WORK/blocked.sorted" && mv "$WORK/blocked.sorted" "$BLOCKED_TAB"
 BLOCKED_N=$(grep -c . "$BLOCKED_TAB"); BLOCKED_PRESENT=${BLOCKED_PRESENT:-0}
 # Vertrauensliste des Betreibers: ns_quickcheck.trusted_ips neben dem Script oder --trusted <pfad>; Format adresse_oder_netz ; bis ; Bemerkung
 [ -n "$TRUSTED_FILE" ] || TRUSTED_FILE="$SELFDIR/ns_quickcheck.trusted_ips"; crlf_clean TRUSTED_FILE; TRUSTED_TAB="$WORK/trusted.tsv"; : > "$TRUSTED_TAB"; TRUST_EVENTS="$WORK/trust_events.tsv"; : > "$TRUST_EVENTS"
@@ -1141,10 +1189,16 @@ if [ "$TRUSTED_PRESENT" -eq 1 ]; then
   [ -n "$TRUSTED_BAD" ] && out "$(tagf TAG_WARN)$(msg HDR_TRUSTED_BAD_LINES "$TRUSTED_BAD")" 1
   cut -f1 "$TRUSTED_TAB" | while read -r _t; do _tb=$(echo "$_t" | sed 's#/.*##'); [ -n "$(blocked_info "$_tb")" ] && out "$(msg HDR_TRUSTED_AND_BLOCKED "$(tagf TAG_WARN)$_t")" 1; done
 fi
+[ -n "${SERVICE_USERS:-}" ] && out "$(tagf TAG_INFO)$(msg HDR_SERVICE_USERS_INFO "$(printf '%s' "$SERVICE_USERS" | tr ',;' '  ' | tr -s ' ' | tr -c '\40-\176' '.')")" 1
+[ "$QCB_STATE" = ignored ] && out "$(tagf TAG_WARN)$(msg HDR_BLOCK_LIST_IGNORED "$QCB_NAME")" 1
 if [ "${BLOCKED_PRESENT:-0}" -eq 1 ] || [ "${BLOCKED_N:-0}" -gt 0 ]; then
   out "$(tagf TAG_INFO)$(msg HDR_BLOCKED_LIST "$BLOCKED_N")" 1
-  [ "${BLOCKED_NODATE:-0}" -gt 0 ] && out "$(tagf TAG_WARN)$(msg HDR_BLOCKED_NODATE_WARN "${BLOCKED_NODATE}" "${BLOCKED_NODATE_LINES}" "$( [ "${BLOCKED_NODATE}" -gt 20 ] && msg HDR_BLOCKED_NODATE_MORE_FRAG "$((BLOCKED_NODATE - 20))")")" 1
+  case "$QCB_STATE" in off|missing|ignored) ;; *) out "$(tagf TAG_INFO)$(msg HDR_BLOCK_LIST_INFO "$QCB_STATE" "$QCB_NAME")" 1 ;; esac
+  [ "${BLOCKED_NODATE_ALL:-0}" -gt 0 ] && out "$(tagf TAG_WARN)$(msg HDR_BLOCKED_NODATE_WARN "${BLOCKED_NODATE_ALL}" "${BLOCKED_NODATE_TXT}" "$( [ "${BLOCKED_NODATE_MORE:-0}" -gt 0 ] && msg HDR_BLOCKED_NODATE_MORE_FRAG "${BLOCKED_NODATE_MORE}")")" 1
   [ -n "$BLOCKED_BAD" ] && out "$(tagf TAG_WARN)$(msg HDR_BLOCKED_BAD_LINES "${BLOCKED_BAD}")" 1
+  [ -n "$QCB_BAD" ] && out "$(tagf TAG_WARN)$(msg HDR_BLOCK_LIST_BAD_LINES "$QCB_NAME" "${QCB_BAD}")" 1
+  [ -n "$BLOCKED_FUTURE" ] && out "$(tagf TAG_WARN)$(msg HDR_BLOCKED_FUTURE_WARN "$BLOCKED_NAME" "${BLOCKED_FUTURE}")" 1
+  [ -n "$QCB_FUTURE" ] && out "$(tagf TAG_WARN)$(msg HDR_BLOCKED_FUTURE_WARN "$QCB_NAME" "${QCB_FUTURE}")" 1
 fi
 [ "${IOC_INACTIVE:-0}" -gt 0 ] && out "$(tagf TAG_INFO)$(msg HDR_IOC_INACTIVE "$IOC_INACTIVE")" 1
 [ "$MODE" = offline ] && out "$(msg HDR_OFFLINE_SOURCE "$ROOT")" 1
@@ -1498,7 +1552,7 @@ else
           my $n=scalar keys %{$bh{$ip}}; my $o=""; if ($best) { $o=$ENV{MSG_OFF}; my $h=sprintf("%g", abs($best)/3600); $o =~ s/%1/$h/ } my $t=$ENV{MSG_MATCH}; $t =~ s/%1/$ip/; $t =~ s/%2/$n/; $t =~ s/%3/$nt/; $t =~ s/%4/$o/; print "$ip\t$n\t$nt\t" . substr($t, length($ip)) . "\n" }
       ' 2>/dev/null | head -5)
       fi
-      [ -n "$SRC" ] && echo "$SRC" | cut -f1 | while read -r _ip; do if [ "$SRC_KIND" = line ]; then ip_note injection_source "$_ip" 1 "$(msg ADDR_SRC_RESPONDER_LINE)"; else ip_note injection_source "$_ip" 1 "$(msg ADDR_SRC_LOGON_AT_ATTEMPT)"; fi; done
+      [ -n "$SRC" ] && echo "$SRC" | cut -f1 | while read -r _ip; do if [ "$SRC_KIND" = line ]; then ip_note injection_source "$_ip" 1 "$(msg ADDR_SRC_RESPONDER_LINE)" "" "" "" injection_line; else ip_note injection_source "$_ip" 1 "$(msg ADDR_SRC_LOGON_AT_ATTEMPT)" "" "" "" injection_access; fi; done
     fi
     # 18.18: liefert das Access-Log keine Quelle (rotiert oder nicht vorhanden), steht sie oft in den Befundzeilen selbst:
     # AAA LOGIN_FAILED nennt Client_ip, "Authentication is rejected" nennt client ip. Der Absender kontrolliert Teile der
@@ -1510,7 +1564,7 @@ else
           match(l, /(client_ip|client ip)[ :=]+[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/); f = substr(l, RSTART, RLENGTH); sub(/^.*[ :=]/, "", f); cnt[f]++ }
         END { for (ip in cnt) print cnt[ip] "\t" ip }' "$WORK/inj_src.txt" | sort -rn | awk -F'\t' -v m="$(msg_raw TRACE_INJ_SRC_LINES_FRAG)" -v nin="$NINJ" '{ t=m; gsub(/%1/, $2, t); gsub(/%2/, $1, t); gsub(/%3/, nin, t); print $2 "\t-\t-\t" substr(t, length($2)+1) }')
       if [ -n "$SRC" ]; then SRC_KIND=inline
-        echo "$SRC" | cut -f1 | while read -r _ip; do ip_note injection_source "$_ip" 1 "$(msg ADDR_SRC_INJ_CLIENT_FIELD)"; done
+        echo "$SRC" | cut -f1 | while read -r _ip; do ip_note injection_source "$_ip" 1 "$(msg ADDR_SRC_INJ_CLIENT_FIELD)" "" "" "" injection_line; done
       fi
     fi
     # Befundblock: Wann, Ergebnis, Download-Host, Quelle, Zu tun
@@ -1901,6 +1955,11 @@ fi
         my $raw=$u; if ($u ne "") { print RAW "$u\n"; $u=lc $u; $u =~ s/^[^\\]+\\//; }
         if ($k eq "fail") { $det=$1 if /Failure_reason "([^"]*)"/ } else { $det=$1 if /Browser_type "([^"]*)"/; $det =~ s/ .*//; $det="login $det" }
         next unless $ip; print "$e\t$k\t$ip\t$u\t$raw\t$det\n" }' < "$WORK/aaa_all.txt" | sort -n > "$WORK/aaa.tsv"
+    # Kontozahlen je Adresse fuer die Adresslisten (18.24), fuer jede Adresse mit AAA-Ereignis: adresse, konten, konten_ok, fehl_ohne_konto, konten_norm
+    awk -F'\t' '$2=="fail" { ips[$3]=1; if ($4=="" || $4=="-") { nou[$3]++; next } k=$3 SUBSEP $4; if (!(k in s)) { s[k]=1; u[$3]++ }
+                             n=$4; sub(/@.*/, "", n); if (n=="") n=$4; kn=$3 SUBSEP n; if (!(kn in sn)) { sn[kn]=1; un[$3]++ } next }
+      $2=="ok" { ips[$3]=1; k=$3 SUBSEP $4; if (!(k in so)) { so[k]=1; uo[$3]++ } }
+      END { for (ip in ips) printf "%s\t%d\t%d\t%d\t%d\n", ip, u[ip]+0, uo[ip]+0, nou[ip]+0, un[ip]+0 }' "$WORK/aaa.tsv" > "$WORK/aaa_cnt.tsv"
     NAF=$(awk -F'\t' '$2=="fail"' "$WORK/aaa.tsv" | grep -c .); NFL=$(awk -F'\t' '$2=="factor"' "$WORK/aaa.tsv" | grep -c .)
     [ "$NFACTOR_CFG" -eq 1 ] && [ "$NFL" -eq 0 ] && [ "$NAF" -gt 0 ] && inf "$(msg AAA_NFACTOR_NO_LINES)" 1
     if [ "$NAF" -gt 0 ]; then
@@ -1943,7 +2002,7 @@ fi
       _cumsl="$(dirname "${OUTFILE:-.}")/ns_quickcheck_observed_ips.tsv"
       while IFS="$(printf '\t')" read -r _ip _rest; do
         [ -n "$_ip" ] || continue
-        if is_trusted_ip "$_ip"; then _tc=$(echo "$_rest" | cut -f7 | tr 'A-Z' 'a-z'); case "$_tc" in schlaefer) _tc=sleeper ;; maschine_netz) _tc=maschine ;; unklar_burst) _tc=unklar ;; sammel) _tc=shared ;; esac; ip_note "aaa_$_tc" "$_ip" "$(echo "$_rest" | cut -f1)" "$(msg ADDR_SRC_AAA_FAIL_TRUSTED)"; continue; fi
+        if is_trusted_ip "$_ip"; then _tc=$(echo "$_rest" | cut -f7 | tr 'A-Z' 'a-z'); case "$_tc" in schlaefer) _tc=sleeper ;; maschine_netz) _tc=maschine ;; unklar_burst) _tc=unklar ;; sammel) _tc=shared ;; esac; ip_note_aaa "aaa_$_tc" "$_ip" "$(echo "$_rest" | cut -f1)" "$(msg ADDR_SRC_AAA_FAIL_TRUSTED)"; continue; fi
         if is_internal_ip "$_ip" || [ -n "$(own_obj "$_ip")" ]; then printf '%s\t%s\n' "$_ip" "$_rest" >> "$WORK/aaa_own.txt"; continue; fi
         _v=$(echo "$_rest" | cut -f7); _u=$(echo "$_rest" | cut -f2)
         if [ "$_v" = UNKLAR ] && [ "$_u" -ge 2 ] && [ -f "$_cumsl" ]; then _td=$(grep -v '^#' "$_cumsl" | awk -F'\t' -v i="$_ip" '$2==i && NF>=11 { if ($7>m) m=$7 } END { print m+0 }'); [ "$_td" -ge "${AAA_SLEEPER_DAYS:-2}" ] && _rest=$(echo "$_rest" | awk -F'\t' -v OFS='\t' -v d="$_td" '{ $7="SCHLAEFER"; $10=d; print }'); fi
@@ -1959,7 +2018,7 @@ fi
       awk -F'\t' -v bf="${AAA_BF_MIN:-20}" -v rate="${AAA_RATE:-10}" '$3 >= bf || $8 >= rate' "$WORK/aaa_users.txt" | sort -t"$(printf '\t')" -k3,3 -rn > "$WORK/aaa_bf0.txt"
       : > "$WORK/aaa_bf.txt"
       while IFS="$(printf '\t')" read -r _l; do _ips=$(echo "$_l" | cut -f10 | tr ',' ' '); _alltr=1; for _ip in $_ips; do is_trusted_ip "$_ip" || _alltr=0; done
-        if [ "$_alltr" -eq 1 ] && [ -n "$_ips" ]; then for _ip in $_ips; do ip_note_aaa aaa_bruteforce "$_ip" "$(echo "$_l" | cut -f3)" "$(msg ADDR_SRC_AAA_BF_TRUSTED)"; done; else printf '%s\n' "$_l" >> "$WORK/aaa_bf.txt"; fi; done < "$WORK/aaa_bf0.txt"
+        if [ "$_alltr" -eq 1 ] && [ -n "$_ips" ]; then for _ip in $_ips; do ip_note_aaa aaa_bruteforce "$_ip" "$(echo "$_l" | cut -f3)" "$(msg ADDR_SRC_AAA_BF_TRUSTED)" bf_account "$(echo "$_l" | cut -f5)"; done; else printf '%s\n' "$_l" >> "$WORK/aaa_bf.txt"; fi; done < "$WORK/aaa_bf0.txt"
       NBF=$(grep -c . "$WORK/aaa_bf.txt"); NBFHIT=$(awk -F'\t' '$9==1' "$WORK/aaa_bf.txt" | grep -c .)
       if [ "$NBFHIT" -gt 0 ]; then TRACES=1; COMPROMISE=1; flag_red "$(msg AAA_BF_HIT_RED "$NBFHIT")"
         awk -F'\t' -v mr="$(msg_raw AAA_BF_HIT_ROW)" 'function m(t,a,b,c,d,e,f,g,h,i) { gsub(/%1/,a,t); gsub(/%2/,b,t); gsub(/%3/,c,t); gsub(/%4/,d,t); gsub(/%5/,e,t); gsub(/%6/,f,t); gsub(/%7/,g,t); gsub(/%8/,h,t); gsub(/%9/,i,t); return t } $9==1 { print m(mr, $2, $3, $5, $11) }' "$WORK/aaa_bf.txt" | LINE_MAX=0 show 10 1
@@ -1969,18 +2028,19 @@ fi
             cmd="perl -MPOSIX -e \"print strftime(q(%d.%m. %H:%M), localtime(" $6 "))\""; cmd | getline t1; close(cmd); cmd="perl -MPOSIX -e \"print strftime(q(%d.%m. %H:%M), localtime(" $7 "))\""; cmd | getline t2; close(cmd)
             print m(mr, sprintf("%-14s", $2), sprintf("%4d", $3), sprintf("%2d", $5), ex, t1, t2, $8) }
           END { if (NR>10) print m(mm, NR-10) }' "$WORK/aaa_bf.txt" | LINE_MAX=0 show 11 1
-        awk -F'\t' '$9!=1 { print $10 }' "$WORK/aaa_bf.txt" | tr ',' '\n' | sort -u | while read -r _ip; do [ -n "$_ip" ] && ip_note_aaa aaa_bruteforce "$_ip" 1 "$(msg ADDR_SRC_AAA_BF)"; done
+        # je Adresse die hoechste Zahl an Adressen, die dasselbe Konto beschiessen (konto_adressen, 18.24)
+        awk -F'\t' '$9!=1 { n=split($10, a, ","); for (i=1;i<=n;i++) if (a[i]!="" && $5+0 > m[a[i]]+0) m[a[i]]=$5+0 } END { for (i in m) print i "\t" m[i] }' "$WORK/aaa_bf.txt" | sort | while IFS="$(printf '\t')" read -r _ip _ka; do [ -n "$_ip" ] && ip_note_aaa aaa_bruteforce "$_ip" 1 "$(msg ADDR_SRC_AAA_BF)" bf_account "$_ka"; done
         out "          | $(msg AAA_BF_RESULT_DET)" 1
         out "          | $(msg AAA_BF_TODO_DET)" 1; fi
       if [ "$NHIT" -gt 0 ]; then TRACES=1; COMPROMISE=1; flag_red "$(msg AAA_HIT_RED "$NHIT")"
         awk -F'\t' -v mr="$(msg_raw AAA_HIT_ROW)" 'function m(t,a,b,c,d,e,f,g,h,i) { gsub(/%1/,a,t); gsub(/%2/,b,t); gsub(/%3/,c,t); gsub(/%4/,d,t); gsub(/%5/,e,t); gsub(/%6/,f,t); gsub(/%7/,g,t); gsub(/%8/,h,t); gsub(/%9/,i,t); return t } $8=="TREFFER" { print m(mr, $1, $2, $3, $10) }' "$WORK/aaa_ip.txt" | show 10 1
-        awk -F'\t' '$8=="TREFFER" {print $1}' "$WORK/aaa_ip.txt" | while read -r _ip; do ip_note_aaa aaa_hit "$_ip" 1 "$(msg ADDR_SRC_AAA_HIT)"; done
+        awk -F'\t' -v rate="${AAA_RATE:-10}" -v fus="${AAA_FAIL_USERS:-10}" '$8=="TREFFER" { print $1 "\t" (($6+0 >= rate) ? "machine_rate" : (($3+0 >= fus) ? "machine_accounts" : "machine_net")) }' "$WORK/aaa_ip.txt" | while IFS="$(printf '\t')" read -r _ip _g; do ip_note_aaa aaa_hit "$_ip" 1 "$(msg ADDR_SRC_AAA_HIT)" "$_g"; done
         out "          | $(msg AAA_HIT_TODO_DET)" 1; fi
       if [ "$NSLP" -gt 0 ]; then flag_yel "$(msg AAA_SLEEPER_YEL "$NSLP")"
         awk -F'\t' -v mr="$(msg_raw AAA_SLEEPER_ROW)" -v ms="$(msg_raw AAA_ADV_SUCC_ROW)" -v ma="$(msg AAA_ADV_A)" -v mb="$(msg AAA_ADV_B)" -v mc="$(msg AAA_ADV_C)" -v md="$(msg AAA_ADV_D)" -v me="$(msg AAA_ADV_E)" -v mfx="$(msg_raw AAA_ADV_FACTOR_FRAG)" 'function m(t,a,b,c,d,e,f,g,h,i) { gsub(/%1/,a,t); gsub(/%2/,b,t); gsub(/%3/,c,t); gsub(/%4/,d,t); gsub(/%5/,e,t); gsub(/%6/,f,t); gsub(/%7/,g,t); gsub(/%8/,h,t); gsub(/%9/,i,t); return t } function adv(ip, oa, ou, oul, ns, code, fx,   l) { l=oul; n=split(oul, z, ","); if (n>3) l=z[1] "," z[2] "," z[3] ",+" (n-3); if (l=="") l="-"; print m(ms, oa, ou, l, (ns=="" ? "-" : ns)); if (fx+0 > 0) print m(mfx, fx); print (code=="A" ? ma : (code=="B" ? mb : (code=="C" ? mc : (code=="E" ? me : md)))) } $8=="SCHLAEFER" { split($9, a, ","); ex=a[1]; for (i=2;i<=5 && i in a;i++) ex=ex ", " a[i]; if ($3>5) ex=ex ", +" ($3-5)
             cmd="perl -MPOSIX -e \"print strftime(q(%d.%m.), localtime(" $4 "))\""; cmd | getline t1; close(cmd); cmd="perl -MPOSIX -e \"print strftime(q(%d.%m.), localtime(" $5 "))\""; cmd | getline t2; close(cmd)
             sp=int(($5-$4)/86400)+1; print m(mr, sprintf("%-16s", $1), sprintf("%4d", $2), sprintf("%3d", $3), $11, sp, t1, t2, $6, ex); adv($1, $12, $13, $15, $17, $14, $18) }' "$WORK/aaa_ip.txt" | LINE_MAX=0 show 30 1
-        awk -F'\t' '$8=="SCHLAEFER" {print $1 "\t" $2}' "$WORK/aaa_ip.txt" | while IFS="$(printf '\t')" read -r _ip _n; do ip_note_aaa aaa_sleeper "$_ip" "$_n" "$(msg ADDR_SRC_AAA_SLEEPER)"; done
+        awk -F'\t' '$8=="SCHLAEFER" {print $1 "\t" $2}' "$WORK/aaa_ip.txt" | while IFS="$(printf '\t')" read -r _ip _n; do ip_note_aaa aaa_sleeper "$_ip" "$_n" "$(msg ADDR_SRC_AAA_SLEEPER)" sleeper; done
         out "          | $(msg AAA_SLEEPER_RESULT_DET)" 1
         out "          | $(msg AAA_SLEEPER_TODO_DET)" 1; fi
       if [ "$NLATE" -gt 0 ]; then inf "$(msg AAA_LATE_INFO "$NLATE" "$(( ${AAA_OK_WIN_LATE:-1440} / 60 ))")" 1
@@ -2006,7 +2066,7 @@ fi
             print m(mr, sprintf("%-16s", $1), sprintf("%4d", $2), sprintf("%3d", $3), t1, t2, $6, ($7>0 ? yes : no), v, ex); adv($1, $12, $13, $15, $17, $14, $18) }
           END { }' | LINE_MAX=0 show 60 1
         [ "$((NUNK + NMACH))" -gt 20 ] && out "          | $(msg AAA_SPRAY_MORE_DET "$((NUNK + NMACH - 20))")" 1
-        awk -F'\t' '$8 ~ /^MASCHINE/ {print $1 "\t" $2}' "$WORK/aaa_ip.txt" | while IFS="$(printf '\t')" read -r _ip _n; do ip_note_aaa aaa_bruteforce "$_ip" "$_n" "$(msg ADDR_SRC_AAA_MACHINE)"; done
+        awk -F'\t' -v rate="${AAA_RATE:-10}" '$8 ~ /^MASCHINE/ { print $1 "\t" $2 "\t" (($8=="MASCHINE_NETZ") ? "machine_net" : (($6+0 >= rate) ? "machine_rate" : "machine_accounts")) }' "$WORK/aaa_ip.txt" | while IFS="$(printf '\t')" read -r _ip _n _g; do ip_note_aaa aaa_bruteforce "$_ip" "$_n" "$(msg ADDR_SRC_AAA_MACHINE)" "$_g"; done
         out "          | $(msg AAA_TOP_ACCOUNTS_DET "$(sort -t"$(printf '\t')" -k3,3 -rn "$WORK/aaa_users.txt" | head -8 | awk -F'\t' -v sf="$(msg AAA_TOP_ACCOUNT_SUCCESS_FRAG)" '{ printf "%s (%d%s) ", $2, $3, ($4==1 ? sf : "") }')")" 1
         out "$(msg AAA_ACCOUNTS_TOTAL_DET "          | $(cut -f2 "$WORK/aaa_users.txt" | grep -vc '^$')" "$(awk -F'\t' '$3==1' "$WORK/aaa_users.txt" | grep -c .)")" 1
         out "          | $(msg TRACE_LOG_DET "$(log_hits "$AAA_FAIL_RE" $NSLOGS)")" 1
@@ -2084,6 +2144,26 @@ prof_mark b4-shell
 # Die rote Gruppe steht seit 18.22 als Kategorie blocked_leak in den Adresslisten.
 # Je Befund die 20 Adressen mit den meisten Ereignissen, der Rest als Zahl.
 # Steht eine Adresse auch in trusted_ips, gilt wie im Kopf gemeldet die Sperrliste. Nur Datei und Logs; kein Zugriff auf andere Werkzeuge.
+# 18.25: Sperrzeilen mit Uhrzeit trennen vor und nach der Sperre auch am Sperrtag (Gruppe S entfaellt fuer sie). Jede Adresszeile nennt
+# die Liste der geltenden Sperrzeile und, wenn die Simple ACLs lesbar sind, die Regel zur Adresse (Zuordnung ueber srcIP).
+# Simple ACLs der Appliance: online ueber die CLI-Ebene, offline aus state/show_ns_simpleacl.txt. sacl.tsv: name, action, hits, srcip,
+# protokoll, port, ttl. SACL_OK=1: Ausgabe gelesen (auch ohne Regeln); SACL_ERR: Fehlertext, wenn die Abfrage scheiterte.
+SACL_OK=0; SACL_N=0; SACL_TTL=0; SACL_QCB=0; SACL_ERR=""; _sarc=0; : > "$WORK/sacl.tsv"; : > "$WORK/sacl.txt"
+if [ "$CLI_MODE" != none ]; then cli "show ns simpleacl" > "$WORK/sacl.txt" 2>/dev/null; _sarc=$?; SACL_OK=1
+elif [ "$MODE" = offline ] && [ -f "$STATE/show_ns_simpleacl.txt" ]; then cat "$STATE/show_ns_simpleacl.txt" > "$WORK/sacl.txt"; SACL_OK=1; fi
+if [ "$SACL_OK" -eq 1 ]; then
+  perl -ne 'sub fl { print join("\t", map { $r{$_} // "" } qw(name action hits ip proto port ttl)), "\n" if %r; %r=() }
+    if (/^\s*\d+\)\s+Name:\s*(\S+)/) { fl(); $r{name}=$1; next } next unless %r;
+    $r{action}=$1 if /Action:\s*(\S+)/; $r{hits}=$1 if /Hits:\s*(\d+)/; $r{ip}=$1 if /srcIP\s*=\s*(\d+\.\d+\.\d+\.\d+)/;
+    $r{proto}=$1 if /Protocol:\s*(\S+)/; $r{port}=$1 if /DestPort\s*=\s*(\d+)/; $r{ttl}=$1 if /TTL:\s*(\d+)/; END { fl() }' "$WORK/sacl.txt" > "$WORK/sacl.tsv" 2>/dev/null
+  SACL_N=$(grep -c . "$WORK/sacl.tsv"); SACL_TTL=$(awk -F'\t' '$7+0 > 0' "$WORK/sacl.tsv" | grep -c .)
+  [ -n "${QUICKCHECK_BLOCK_ACL_PREFIX:-}" ] && SACL_QCB=$(awk -F'\t' -v p="$QUICKCHECK_BLOCK_ACL_PREFIX" 'index($1, p) == 1' "$WORK/sacl.tsv" | grep -c .)
+  if [ "$SACL_N" -eq 0 ]; then
+    if [ "$_sarc" -eq 124 ]; then SACL_OK=0; SACL_ERR="Timeout"
+    elif grep -qaE '^[[:space:]]*ERROR' "$WORK/sacl.txt" || { [ "$_sarc" -ne 0 ] && ! grep -qa 'Done' "$WORK/sacl.txt"; }; then
+      SACL_OK=0; SACL_ERR=$(grep -a . "$WORK/sacl.txt" | head -1 | tr -c '\11\12\40-\176' '.' | cut -c1-160); [ -n "$SACL_ERR" ] || SACL_ERR="rc=$_sarc"; fi
+  fi
+fi
 BLOCK_LEAK=0
 if [ "${BLOCKED_N:-0}" -gt 0 ]; then
   { catlogs $ACCLOGS; catlogs $AUTHLOGS; } 2>/dev/null | BT="$BLOCKED_TAB" TT="$TRUSTED_TAB" AAA="$WORK/aaa.tsv" NOWE="$NOW" AFR="${AUTH_FAIL_RE:-}" ALR="${AUTH_LOGIN_RE:-}" \
@@ -2096,13 +2176,17 @@ if [ "${BLOCKED_N:-0}" -gt 0 ]; then
         my ($ip,$b)=($1,$2); if (defined $b && $b < 32) { push @net, [$b, ($b==0 ? 0 : int(toint($ip)/2**(32-$b))), [@c]] } else { $one{$ip} //= [@c] } }
       close $h; return (\%one, \@net) }
     my ($bone,$bnet)=load($ENV{BT}); my ($tone,$tnet)=load($ENV{TT}); my (%cb,%ct);
-    sub look { my ($ip,$one,$net,$c)=@_; return $c->{$ip} if exists $c->{$ip}; my $r=$one->{$ip};
-      if (!$r && @$net) { my $n=toint($ip); for my $e (@$net) { if ($e->[0]==0 || int($n/2**(32-$e->[0]))==$e->[1]) { $r=$e->[2]; last } } }
+    sub dt { my $r=shift; return ($r && defined $r->[2] && $r->[2] =~ /^\d{4}-\d\d-\d\d$/) ? $r->[2] . " " . ($r->[5] // "") : "" }
+    sub look { my ($ip,$one,$net,$c)=@_; return $c->{$ip} if exists $c->{$ip}; my $r=$one->{$ip}; my $rn;
+      if (@$net) { my $n=toint($ip); for my $e (@$net) { if ($e->[0]==0 || int($n/2**(32-$e->[0]))==$e->[1]) { $rn=$e->[2]; last } } }
+      $r=$rn if $rn && (!$r || dt($rn) gt dt($r));   # juengstes Sperrdatum gilt, auch zwischen Einzeladresse und Netz
       return $c->{$ip}=$r }
     my (%aft,%same,%nod,%last,%kinds,%row);
     sub ev { my ($ip,$day,$ts,$kind)=@_; my $r=look($ip,$bone,$bnet,\%cb) or return;
       my $s=$r->[2] // ""; my $g;
-      if ($s =~ /^(\d{4})-(\d\d)-(\d\d)$/) { my $sd="$1$2$3"; if ($day > $sd) { $g="R"; $aft{$ip}++ } elsif ($day == $sd) { $g="S"; $same{$ip}++ } else { return } }
+      if ($s =~ /^(\d{4})-(\d\d)-(\d\d)$/) { my $sd="$1$2$3"; my $tm=$r->[5] // "";
+        if ($tm =~ /^\d\d:\d\d$/) { if ($ts gt "$s $tm") { $g="R"; $aft{$ip}++ } else { return } }   # 18.25: mit Uhrzeit ist auch der Sperrtag entscheidbar
+        elsif ($day > $sd) { $g="R"; $aft{$ip}++ } elsif ($day == $sd) { $g="S"; $same{$ip}++ } else { return } }
       else { $g="N"; $nod{$ip}++ }
       $row{$ip}=$r; $kinds{$ip}{$g}{$kind}++; $last{$ip}{$g}=$ts if !defined $last{$ip}{$g} || $ts gt $last{$ip}{$g} }
     if (open(my $a, "<", $ENV{AAA})) { while (my $l=<$a>) { my @c=split /\t/, $l; next unless defined $c[2] && $c[0] =~ /^\d+$/ && ($c[1] eq "fail" || $c[1] eq "ok");
@@ -2117,29 +2201,56 @@ if [ "${BLOCKED_N:-0}" -gt 0 ]; then
     for my $ip (keys %row) { my $r=$row{$ip}; my $g = $aft{$ip} ? "R" : $same{$ip} ? "S" : (($r->[1] // "") eq "netscaler" && ($r->[2] // "") eq "" ? "A" : "N");
       my $kg = $g eq "A" ? "N" : $g; my $n = $g eq "R" ? $aft{$ip} : $g eq "S" ? $same{$ip} : $nod{$ip};
       my $k=join(", ", map { $kinds{$ip}{$kg}{$_} . " " . $ENV{$_} } sort keys %{$kinds{$ip}{$kg}});
-      print join("\t", $g, $ip, $r->[0], $r->[2] // "", $r->[1] // "", $n, $last{$ip}{$kg}, $k, look($ip,$tone,$tnet,\%ct) ? 1 : 0), "\n" }
+      print join("\t", $g, $ip, $r->[0], $r->[2] // "", $r->[1] // "", $n, $last{$ip}{$kg}, $k, look($ip,$tone,$tnet,\%ct) ? 1 : 0, $r->[4] // "", $r->[5] // ""), "\n" }
   ' 2>/dev/null | sort -t "$(printf '\t')" -k1,1 -k6,6nr -k2,2 > "$WORK/block_seen.tsv"
-  # Zeile je Adresse: Vorlage aus dem Katalog, Werte ohne Regex eingesetzt (Bemerkungen koennen & und \ enthalten)
-  block_rows() { awk -F'\t' -v g="$1" -v m="$(msg_raw "$2")" -v nf="$(msg_raw TRUST_NOTE_FRAG)" 'function fill(t, v, o, i, k) { o=""; while ((i=match(t, /%[1-6]/)) > 0) { k=substr(t, i+1, 1); o=o substr(t, 1, i-1) v[k]; t=substr(t, i+2) } return o t }
-      index(g, $1) { note=""; if ($5 != "" && $5 != "netscaler") { v[1]=$5; note=fill(nf, v) } v[1]=sprintf("%-16s", $2); v[2]=$4; v[3]=note; v[4]=$6; v[5]=$7; v[6]=$8; print fill(m, v) }' "$WORK/block_seen.tsv"; }
-  _bl_r=$(grep -c '^R' "$WORK/block_seen.tsv"); _bl_s=$(grep -c '^S' "$WORK/block_seen.tsv"); _bl_n=$(grep -c '^[NA]' "$WORK/block_seen.tsv")
+  # Zeile je Adresse: Vorlage aus dem Katalog, Werte ohne Regex eingesetzt (Bemerkungen koennen & und \ enthalten).
+  # 18.25: dahinter die Liste der geltenden Sperrzeile und der Vermerk zur Simple ACL der Adresse: Herkunft (Praefix), Ports, kleinste
+  # Restlaufzeit, Summe der Hits. "keine Regel" nur bei Zeilen aus der Liste des Sperr-Scripts; eine Sperre aus der Datei des Betreibers
+  # kann auf anderem Weg bestehen.
+  block_rows() { awk -F'\t' -v g="$1" -v m="$(msg_raw "$2")" -v nf="$(msg_raw TRUST_NOTE_FRAG)" -v sacl="$WORK/sacl.tsv" -v sok="$SACL_OK" -v pfx="${QUICKCHECK_BLOCK_ACL_PREFIX:-}" \
+      -v on="$BLOCKED_NAME" -v qn="$QCB_NAME" -v fsrc="$(msg_raw BLOCK_SRC_FRAG)" -v fon="$(msg_raw BLOCK_ACL_ON_FRAG)" -v foff="$(msg_raw BLOCK_ACL_OFF_FRAG)" \
+      -v fq="$(msg_raw BLOCK_ACL_SRC_QCB_FRAG)" -v fo="$(msg_raw BLOCK_ACL_SRC_OTHER_FRAG)" -v frest="$(msg_raw BLOCK_ACL_REST_FRAG)" -v fnottl="$(msg_raw BLOCK_ACL_NOTTL_FRAG)" -v fany="$(msg_raw BLOCK_ACL_ANYPORT_FRAG)" -v fport="$(msg_raw BLOCK_ACL_PORT_FRAG)" '
+      function fill(t, v, o, i, k) { o=""; while ((i=match(t, /%[1-6]/)) > 0) { k=substr(t, i+1, 1); o=o substr(t, 1, i-1) v[k]; t=substr(t, i+2) } return o t }
+      FILENAME==sacl { if (tolower($2) != "deny" || $4 == "") next; a=$4; rn[a]++; hits[a]+=$3
+        if ($6 == "") anyp[a]=1; else if (!((a SUBSEP $6) in seen)) { seen[a SUBSEP $6]=1; ports[a]=(ports[a] == "" ? $6 : ports[a] "+" $6) }
+        if ($7+0 > 0) { if (!(a in ttl) || $7+0 < ttl[a]) ttl[a]=$7+0 }
+        if (pfx != "" && index($1, pfx) == 1) q[a]=1; else o_[a]=1; next }
+      index(g, $1) { note=""; if ($5 != "" && $5 != "netscaler") { v[1]=$5; note=fill(nf, v) } v[1]=sprintf("%-16s", $2); v[2]=$4 ($11 != "" ? " " $11 : ""); v[3]=note; v[4]=$6; v[5]=$7; v[6]=$8; line=fill(m, v)
+        sn=($10 == "op" ? on : ($10 == "qcb" ? qn : "")); if (sn != "") { w[1]=sn; line=line fill(fsrc, w) }
+        if (sok == 1) { if ($2 in rn) { w[1]=((($2 in q) && ($2 in o_)) ? fq "+" fo : (($2 in q) ? fq : fo)); if ($2 in anyp) w[2]=fany; else { x[1]=ports[$2]; w[2]=fill(fport, x) }
+            if ($2 in ttl) { x[1]=int((ttl[$2] + 59) / 60); w[3]=fill(frest, x) } else w[3]=fnottl; w[4]=hits[$2]+0; line=line fill(fon, w) }
+          else if ($10 == "qcb") line=line foff }
+        print line }' "$WORK/sacl.tsv" "$WORK/block_seen.tsv"; }
+  _bl_r=$(grep -c '^R' "$WORK/block_seen.tsv"); _bl_s=$(grep -c '^S' "$WORK/block_seen.tsv"); _bl_n=$(grep -c '^[NA]' "$WORK/block_seen.tsv"); _bl_a=$(grep -c '^A' "$WORK/block_seen.tsv")
   if [ "$_bl_r" -gt 0 ]; then BLOCK_LEAK=1; flag_red "$(msg BLOCK_LEAK_RED "$_bl_r")"
     block_rows R BLOCK_LEAK_ROW | head -20 | show 15 1; [ "$_bl_r" -gt 20 ] && out "          | $(msg BLOCK_MORE_DET "$((_bl_r - 20))")" 1
     out "          | $(msg BLOCK_LEAK_TODO_DET)" 1
+    [ "$SACL_OK" -eq 1 ] && out "          | $(msg BLOCK_ACL_SNAPSHOT_DET)" 1
     # 18.22: jede Adresse des roten Befunds als Kategorie blocked_leak in die Adresslisten (vollstaendig, nicht nur die 20 im Report);
     # ein Durchlauf statt ip_note je Adresse. Adressen der Vertrauensliste gehen ueber ip_note und heissen dort trusted_blocked_leak.
-    awk -F'\t' '$1=="R" && $9!=1 && $2 !~ /^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|127\.|0\.|169\.254\.)/ { printf "blocked_leak\t%s\t%s\t%s\t%s|%s|\t\t\t\n", $2, $6, $8, $5, $4 }' "$WORK/block_seen.tsv" >> "$JIPS"
+    awk -F'\t' '$1=="R" && $9!=1 && $2 !~ /^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|127\.|0\.|169\.254\.)/ { printf "blocked_leak\t%s\t%s\t%s\t%s|%s|\t\t\t\t\t\t\n", $2, $6, $8, $5, $4 }' "$WORK/block_seen.tsv" >> "$JIPS"
     awk -F'\t' '$1=="R" && $9==1 { print $2 "\t" $6 "\t" $8 }' "$WORK/block_seen.tsv" > "$WORK/block_trusted.tsv"
     while IFS="$(printf '\t')" read -r _ip _n _k; do [ -n "$_ip" ] && ip_note blocked_leak "$_ip" "$_n" "$_k"; done < "$WORK/block_trusted.tsv"
     fi
   if [ "$((_bl_s + _bl_n))" -gt 0 ]; then flag_yel "$(msg BLOCK_UNSURE_YEL "$((_bl_s + _bl_n))" "$_bl_s" "$_bl_n")"
     { block_rows S BLOCK_UNSURE_DAY_ROW; block_rows N BLOCK_UNSURE_NODATE_ROW; block_rows A BLOCK_UNSURE_ACL_ROW; } | head -20 | show 15 1
     [ "$((_bl_s + _bl_n))" -gt 20 ] && out "          | $(msg BLOCK_MORE_DET "$((_bl_s + _bl_n - 20))")" 1
-    out "          | $(msg BLOCK_UNSURE_TODO_DET)" 1; fi
+    # 18.25: Hinweis je Gruppe statt eines Sammeltexts mit festem Dateinamen
+    [ "$_bl_s" -gt 0 ] && out "          | $(msg BLOCK_UNSURE_DAY_TODO_DET)" 1
+    [ "$((_bl_n - _bl_a))" -gt 0 ] && out "          | $(msg BLOCK_UNSURE_NODATE_TODO_DET)" 1
+    [ "$_bl_a" -gt 0 ] && out "          | $(msg BLOCK_UNSURE_ACL_TODO_DET)" 1
+    [ "$SACL_OK" -eq 1 ] && out "          | $(msg BLOCK_ACL_SNAPSHOT_DET)" 1; fi
 fi
+# 18.25: Adressen aus der Liste des Sperr-Scripts ohne aktive Simple ACL. Nach Ablauf der Laufzeit gibt es die Regel nicht mehr; INFO.
+case "$QCB_STATE" in off|missing|ignored|0) ;; *)
+  if [ "$SACL_OK" -eq 1 ]; then
+    _qnr=$(awk -F'\t' -v a="$WORK/sacl.tsv" 'FILENAME==a { if (tolower($2) == "deny") r[$4]=1; next } $5=="qcb" && $1 !~ /\// && !($1 in d) { d[$1]=1; t++; if (!($1 in r)) n++ } END { printf "%d %d", n, t }' "$WORK/sacl.tsv" "$BLOCKED_TAB")
+    [ "${_qnr%% *}" -gt 0 ] && inf "$(msg BLOCK_QCB_NORULE_INFO "${_qnr%% *}" "${_qnr##* }" "$QCB_NAME")" 1
+  fi ;;
+esac
 # Eintraege ohne Sperrdatum (18.21): eigener gelber Befund, damit der Mangel zaehlt und im Vergleich mit dem letzten Lauf erscheint
-if [ "${BLOCKED_NODATE:-0}" -gt 0 ]; then
-  flag_yel "$(msg BLOCK_NODATE_YEL "${BLOCKED_NODATE}" "${BLOCKED_NODATE_LINES}" "$( [ "${BLOCKED_NODATE}" -gt 20 ] && msg HDR_BLOCKED_NODATE_MORE_FRAG "$((BLOCKED_NODATE - 20))")")"
+if [ "${BLOCKED_NODATE_ALL:-0}" -gt 0 ]; then
+  flag_yel "$(msg BLOCK_NODATE_YEL "${BLOCKED_NODATE_ALL}" "${BLOCKED_NODATE_TXT}" "$( [ "${BLOCKED_NODATE_MORE:-0}" -gt 0 ] && msg HDR_BLOCKED_NODATE_MORE_FRAG "${BLOCKED_NODATE_MORE}")")"
   out "          | $(msg BLOCK_NODATE_TODO_DET)" 1
 fi
 prof_mark b4-blocked
@@ -2299,11 +2410,20 @@ if [ -n "$SUSPECT_PROC_RE" ]; then
   fi
 fi
 # Hashes von Systemdateien (STOCK_HASH_FILES); Bewertung nur, wenn STOCK_FILE_HASHES einen Wert fuer Pfad und Build hat
+# 18.28: Stock-Stand "absent" (Datei, die der Build nicht mehr ausliefert): fehlt sie, ist das der erwartete Stand; existiert sie, ist das
+# Gelb. Fehlt eine Datei ohne Eintrag fuer den Build, steht das als INFO im Report statt gar nicht. Offline nur, wenn das Verzeichnis
+# der Datei im Snapshot liegt; sonst sagt das Fehlen nichts.
 for _hf in $STOCK_HASH_FILES; do
-  _p="$ROOT/$_hf"; [ -f "$_p" ] || continue
+  _p="$ROOT/$_hf"
+  _exp=$(echo "$STOCK_FILE_HASHES" | tr ' ' '\n' | grep -E "^$_hf::([0-9a-f]{64}|absent)::$BUILD$" | cut -d: -f3)
+  if [ ! -f "$_p" ]; then
+    if [ "$MODE" = offline ] && [ ! -d "$(dirname "$_p")" ]; then continue; fi
+    if [ "$_exp" = absent ]; then grn "$(msg CHECK_HASH_ABSENT_OK "$_hf" "$BUILD")"; else inf "$(msg CHECK_HASH_FILE_MISSING "$_hf" "$BUILD")" 1; fi
+    continue
+  fi
   _h=$(sha256_of "$_p" 2>/dev/null); [ -n "$_h" ] || continue
-  _exp=$(echo "$STOCK_FILE_HASHES" | tr ' ' '\n' | grep -E "^$_hf::[0-9a-f]{64}::$BUILD$" | cut -d: -f3)
-  if [ -z "$_exp" ]; then inf "$(msg CHECK_HASH_NO_STOCK "$_hf" "$_h" "$BUILD")" 1
+  if [ "$_exp" = absent ]; then flag_yel "$(msg CHECK_HASH_PRESENT_YEL "$_hf" "$BUILD" "$(fmtdate "$(mtime_of "$_p")")" "$_h")"
+  elif [ -z "$_exp" ]; then inf "$(msg CHECK_HASH_NO_STOCK "$_hf" "$_h" "$BUILD")" 1
   elif [ "$_exp" = "$_h" ]; then grn "$(msg CHECK_HASH_STOCK_OK "$_hf" "$BUILD")"
   else flag_red "$(msg CHECK_HASH_MISMATCH_RED "$_hf" "$BUILD" "$_h")"; COMPROMISE=1; fi
 done
@@ -2317,27 +2437,48 @@ if [ -n "$OUTRE" ]; then
   [ -n "$OC" ] && { flag_red "$(msg CHECK_OUTBOUND_RED)"; echo "$OC" | show 5 1; COMPROMISE=1
     echo "$OC" | grep -oE "$OUTRE" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' | sort -u | while read -r _ip; do ip_note outbound_hit "$_ip" 1 "sockstat/netstat"; done; }
 fi
+# Service-Konten (18.25): SERVICE_USERS aus der Config und der CLI_USER dieses Verfahrens. svc_pol.txt: Command-Policies, die in ns.conf
+# oder ns.conf.0 an ein Service-Konto gebunden sind, dazu wie bisher cp_<CLI_USER>_ro.
+# svc_split <ziel-konto> <ziel-policy> <ziel-rest>: Diff-Zeilen von stdin aufteilen. Konto- und Bindungszeilen eines Service-Kontos sind
+# INFO; die Bindung an superuser nicht, sie bleibt im Rest und damit beim bisherigen Befund. Zeilen zu einer Command-Policy eines
+# Service-Kontos gehen in die Policy-Datei (Gelb). Namen werden als Text verglichen, nicht als Muster.
+NSCONF0="$(dirname "$NSCONF")/ns.conf.0"
+# 18.26: ohne Klammergruppe am Zeilenanfang. Die Shell der Appliance stuerzt beim Parsen ab, wenn ein Befehl auf oberster Ebene mit
+# { ...; } beginnt und eine Pipe folgt (Betreiber-Lauf 18.25, 02.12.2026); innerhalb von if-Bloecken und Funktionen laeuft dieselbe Form.
+printf '%s\n' "${SERVICE_USERS:-}" | tr ' ,;' '\n\n\n' > "$WORK/svc_users.tmp"; printf '%s\n' "${CLI_USER:-}" >> "$WORK/svc_users.tmp"
+grep . "$WORK/svc_users.tmp" | sort -u > "$WORK/svc_users.txt"
+cat "$NSCONF" "$NSCONF0" 2>/dev/null | awk -v su="$WORK/svc_users.txt" 'FILENAME==su { u[$0]=1; next } $1=="bind" && $2=="system" && $3=="user" { n=$4; gsub(/"/, "", n); pl=$5; gsub(/"/, "", pl); if ((n in u) && pl != "") print pl }' "$WORK/svc_users.txt" - > "$WORK/svc_pol.tmp"
+[ -n "${CLI_USER:-}" ] && echo "cp_${CLI_USER}_ro" >> "$WORK/svc_pol.tmp"
+sort -u "$WORK/svc_pol.tmp" > "$WORK/svc_pol.txt"
+svc_split() { : > "$1"; : > "$2"; : > "$3"
+  awk -v su="$WORK/svc_users.txt" -v sp="$WORK/svc_pol.txt" -v o1="$1" -v o2="$2" -v o3="$3" 'FILENAME==su { u[$0]=1; next } FILENAME==sp { p[$0]=1; next }
+    { n=$5; gsub(/"/, "", n)
+      if ($3=="system" && $4=="user" && (n in u)) { pl=$6; gsub(/"/, "", pl); if ($2=="bind" && pl=="superuser") print > o3; else print > o1; next }
+      if ($3=="system" && $4=="cmdPolicy" && (n in p)) { print > o2; next }
+      print > o3 }' "$WORK/svc_users.txt" "$WORK/svc_pol.txt" -; }
 ALLOWRE=$(echo "$ALLOWED_SYSTEM_USERS" | tr ' ' '\n' | grep -v '^$' | sed 's/.*/^&$/' | tr '\n' '|' | sed 's/|$//')
-SU=$(grep -E '^add system user ' "$NSCONF" | awk '{print $4}' | tr -d '"' | grep -vx nsroot | grep -vxF -- "${CLI_USER:-nsroot}" | filter_wl "${ALLOWRE:+$ALLOWRE}${ALLOWRE:+${WL_USER:+|}}$WL_USER" | tr '\n' ' ' | sed 's/ $//')
+SU=$(grep -E '^add system user ' "$NSCONF" | awk '{print $4}' | tr -d '"' | grep -vx nsroot | awk -v su="$WORK/svc_users.txt" 'FILENAME==su { u[$0]=1; next } !($0 in u)' "$WORK/svc_users.txt" - | filter_wl "${ALLOWRE:+$ALLOWRE}${ALLOWRE:+${WL_USER:+|}}$WL_USER" | tr '\n' ' ' | sed 's/ $//')
 [ -n "$SU" ] && flag_yel "$(msg CHECK_LOCAL_USERS_YEL "$SU")"
 grep -E '^add system user ' "$NSCONF" | grep -qw sec_monitor && { flag_red "$(msg CHECK_SEC_MONITOR_RED)"; COMPROMISE=1; }
 grep -qiE 'defaultEPAGroup[[:space:]]+"?NO_AUTH' "$NSCONF" && { flag_red "$(msg CHECK_EPA_NOAUTH_RED)"; COMPROMISE=1; }
 SHP=$(state_or ls_bin_sh ls -lL /bin/sh | awk 'NR==1{print $1}')
 case "$SHP" in *s*) flag_red "$(msg CHECK_SH_SETUID_RED "$SHP")"; COMPROMISE=1 ;; esac
 # gespeicherte Aenderungen seit dem vorletzten Save: ns.conf.0 gegen ns.conf, nur sicherheitsrelevante Objekte
-NSCONF0="$(dirname "$NSCONF")/ns.conf.0"
 if [ -f "$NSCONF0" ]; then
   SECRE='^(add|rm|bind|unbind) system (user|group|cmdPolicy)|^(add|set|bind|unbind) authentication|^bind (vpn|authentication) vserver .* -policy|^(add|set) vpn (sessionAction|sessionPolicy|epaProfile)|^(add|set|bind) aaa |defaultEPAGroup|^(add|set) ns (ip|tcpParam)|^set ns param|^(add|bind) responder (policy|global)'
   norm_sec() { grep -E "$SECRE" | sed -E -e 's/ -devno [0-9]+//g' -e 's/ -(password|passwd|keyValue|secret|radKey|ldapBindDnPassword|sharedSecret) [^ ]+/ -\1 <secret>/g' -e 's/ -encrypted( -encryptmethod ENCMTHD_[0-9]+)?( -kek)?( -suffix [^ ]+)?//g' -e 's/(^| )[0-9a-fA-F]{48,}( |$)/\1<secret>\2/g' -e 's/[[:space:]]+/ /g' | sort -u; }
   norm_sec < "$NSCONF0" > "$WORK/sec0.txt"; norm_sec < "$NSCONF" > "$WORK/sec1.txt"
   diff "$WORK/sec0.txt" "$WORK/sec1.txt" 2>/dev/null | grep -E '^[<>]' > "$WORK/sd_all.txt"
-  # Zeilen, die den Service-User dieses Verfahrens betreffen (Konto, Bindung, seine Command Policy), sind Info
-  if [ -n "$CLI_USER" ]; then
-    grep -E "system user $CLI_USER( |\$)|cmdPolicy cp_${CLI_USER}_ro( |\$)" "$WORK/sd_all.txt" > "$WORK/sd_svc.txt"
-    grep -vE "system user $CLI_USER( |\$)|cmdPolicy cp_${CLI_USER}_ro( |\$)" "$WORK/sd_all.txt" > "$WORK/sd.txt"
-  else : > "$WORK/sd_svc.txt"; cp "$WORK/sd_all.txt" "$WORK/sd.txt"; fi
+  # Zeilen zu Service-Konten (Konto, Bindung) sind Info und bleiben sichtbar; Zeilen zu ihren Command-Policies sind Gelb (18.25)
+  svc_split "$WORK/sd_svc.txt" "$WORK/sd_pol.txt" "$WORK/sd.txt" < "$WORK/sd_all.txt"
+  _dmap() { awk -v r="$(msg CHECK_DIFF_REMOVED)" -v a="$(msg CHECK_DIFF_ADDED)" '/^< / { print r " " substr($0,3); next } /^> / { print a " " substr($0,3); next } { print }'; }
   if [ -s "$WORK/sd_svc.txt" ]; then
-    inf "$(msg CHECK_SVC_USER_CHANGED "$CLI_USER" "$(grep -c . "$WORK/sd_svc.txt")")" 1
+    inf "$(msg CHECK_SVC_USER_CHANGED "$(awk '{ n=$5; gsub(/"/, "", n); if (!(n in d)) { d[n]=1; printf "%s%s", (c++ ? ", " : ""), n } }' "$WORK/sd_svc.txt")" "$(grep -c . "$WORK/sd_svc.txt")")" 1
+    _dmap < "$WORK/sd_svc.txt" | show 8 1
+  fi
+  if [ -s "$WORK/sd_pol.txt" ]; then
+    flag_yel "$(msg CHECK_SVC_POLICY_YEL "$(grep -c . "$WORK/sd_pol.txt")" "$(fmtdate "$(mtime_of "$NSCONF0")")" "$(fmtdate "$(mtime_of "$NSCONF")")")"
+    _dmap < "$WORK/sd_pol.txt" | show 8 1
   fi
   SD=$(cat "$WORK/sd.txt")
   NSD=$(echo "$SD" | grep -c .)
@@ -2367,16 +2508,22 @@ if [ "$CLI_MODE" != none ]; then
     UD=$(diff "$WORK/saved.cfg" "$WORK/run.cfg" | grep -E '^[<>]'); NUD=$(echo "$UD" | grep -c .)
     if [ "$NUD" -gt 0 ]; then
       UNSAVED=1
-      if echo "$UD" | grep -qE '^> (add|bind) system (user|group)|^> (set|add) authentication|^< bind (authentication|vpn) vserver|^> add (responder|vpn traffic)'; then
+      echo "$UD" | svc_split "$WORK/ud_svc.txt" "$WORK/ud_pol.txt" "$WORK/ud_rest.txt"   # 18.25: Zeilen zu Service-Konten loesen kein Rot aus, bleiben aber Gelb und sichtbar
+      if grep -qE '^> (add|bind) system (user|group)|^> (set|add) authentication|^< bind (authentication|vpn) vserver|^> add (responder|vpn traffic)' "$WORK/ud_rest.txt"; then
         flag_red "$(msg CHECK_UNSAVED_RED "$NUD")"; COMPROMISE=1
       else flag_yel "$(msg CHECK_UNSAVED_YEL "$NUD")"; fi
       echo "$UD" | awk -v r="$(msg CHECK_DIFF_SAVED_ONLY)" -v a="$(msg CHECK_DIFF_RUNNING_ONLY)" '/^< / { print r " " substr($0,3); next } /^> / { print a " " substr($0,3); next } { print }' | show 8 1
     else grn "$(msg CHECK_UNSAVED_NONE_OK)"; fi
-  else inf "$(msg CHECK_RUNNING_EMPTY)" 1; fi
+  else   # 18.28: als WARN mit der Meldung der Appliance; als INFO ging unter, dass der Vergleich gar nicht stattfand
+    _re=$(grep -a . "$WORK/running.txt" | head -1 | tr -c '\11\12\40-\176' '.' | cut -c1-160)
+    out "$(tagf TAG_WARN)$(msg CHECK_RUNNING_WARN "${_re:-$(msg CHECK_RUNNING_NOOUT_FRAG)}")" 1; fi
   AS=$(cli "show aaa session" | grep -aciE 'client ip|user')
   [ "${AS:-0}" -gt 0 ] && inf "$(msg CHECK_AAA_SESSIONS "$AS")" 1 && cli "show aaa session" | sed -E 's/([Ss]ession[[:space:]]*[Kk]ey[[:space:]]*[:=][[:space:]]*)[^[:space:]]+/\1***/' | show 10
-  SA=$(cli "show ns simpleacl" | grep -aciE 'simpleacl|ACL')
-  [ "${SA:-0}" -gt 0 ] && inf "$(msg CHECK_SIMPLEACL "$SA")" 1
+fi
+# Simple ACLs (18.25): Regeln statt Zeilen gezaehlt (gelesen vor dem Sperr-Befund in Block 4); eine gescheiterte Abfrage steht als WARN da
+if [ -n "$SACL_ERR" ]; then out "$(tagf TAG_WARN)$(msg CHECK_SIMPLEACL_WARN "$SACL_ERR")" 1
+elif [ "$SACL_OK" -eq 1 ] && [ "$SACL_N" -gt 0 ]; then
+  inf "$(msg CHECK_SIMPLEACL "$SACL_N" "$SACL_TTL" "$( [ -n "${QUICKCHECK_BLOCK_ACL_PREFIX:-}" ] && msg CHECK_SIMPLEACL_QCB_FRAG "$SACL_QCB" "$QUICKCHECK_BLOCK_ACL_PREFIX")")" 1
 fi
 # --compare: neue oder geaenderte Web-Dateien, neue User und Listener gegenueber einem Snapshot
 if [ -n "$COMPARE" ]; then
@@ -2437,7 +2584,14 @@ prof_mark block5; [ "${QC_PROFILE:-0}" = 1 ] && inf "$(msg PROFILE_INFO "$PROF_L
 # Vergleich mit dem letzten Lauf (18.1): juengstes JSON dieses Hosts im Reportverzeichnis; Rot-/Gelb-Codes neu und weggefallen
 NEW_N=0; GONE_N=0
 if [ "$NO_OUT" -eq 0 ] && [ -d "$(dirname "$OUTFILE")" ]; then
-  PREV_JSON=$(ls -t "$(dirname "$OUTFILE")"/ns_quickcheck_"$HOST"_*.json 2>/dev/null | grep -v "^$JSONFILE$" | head -1)
+  # 18.25: nur gegen den letzten Lauf mit gleichem Fenster (Feld window im JSON); ein anderes Fenster zeigt andere Befunde, ohne dass
+  # sich etwas geaendert hat. JSON ohne das Feld zaehlen nicht, anon-Fassungen auch nicht (der Ersatzname kann dem Hostnamen gleichen).
+  # Gepackte Laeufe (REPORT_ARCHIVE) werden nicht gelesen.
+  PREV_JSON=""; _pany=0
+  for _pj in $(ls -t "$(dirname "$OUTFILE")"/ns_quickcheck_"$HOST"_*.json 2>/dev/null | grep -v "^$JSONFILE$" | grep -v '_anon\.json$' | head -200); do
+    _pany=1; grep -q "\"window\": \"${HOURS}h\"" "$_pj" 2>/dev/null && { PREV_JSON="$_pj"; break; }
+  done
+  [ -z "$PREV_JSON" ] && [ "$_pany" -eq 1 ] && inf "$(msg CMP_PREV_NO_WINDOW_INFO "$HOURS")" 1
   if [ -n "$PREV_JSON" ]; then
     perl -ne 'if (/^\s*"(red|yellow)": \[(.*)$/) { my ($lv,$b)=($1,$2); while ($b =~ /\{"code": "([A-Z0-9_]*)", "text": "((?:[^"\\]|\\.)*)"/g) { print "$lv\t$1\t$2\n" } }' "$PREV_JSON" 2>/dev/null | grep -v '^[a-z]*		' | sort -u > "$WORK/prev_codes.tsv"
     awk -F'\t' '$1=="R" { print "red\t" $2 } $1=="Y" { print "yellow\t" $2 }' "$JFIND" | grep -v '	$' | sort -u > "$WORK/cur_codes.tsv"
@@ -2451,9 +2605,10 @@ if [ "$NO_OUT" -eq 0 ] && [ -d "$(dirname "$OUTFILE")" ]; then
     _pts=$(basename "$PREV_JSON" | grep -oE '[0-9]{8}_[0-9]{6}' | head -1)
     if [ "$NEW_N" -gt 0 ] || [ "$GONE_N" -gt 0 ]; then inf "$(msg CMP_PREV_INFO "$_pts" "$NEW_N" "$GONE_N")" 1
       [ "$NEW_N" -gt 0 ] && out "          | $(msg CMP_PREV_NEW_DET "$(awk -F'\t' '{ printf "%s(%s) ", $2, $1 }' "$WORK/new_codes.txt")")" 1
-      if [ "$GONE_N" -gt 0 ]; then awk -F'\t' -v a="$WORK/gone_codes.txt" 'FILENAME==a { g[$0]=1; next } (($1 "\t" $2) in g) && !(($1 "\t" $2) in done) { done[$1 "\t" $2]=1; print $2 "\t" $1 "\t" $3 }' "$WORK/gone_codes.txt" "$WORK/prev_codes.tsv" \
+      if [ "$GONE_N" -gt 0 ]; then out "          | $(msg CMP_PREV_GONE_DET)" 1   # 18.28: Ueberschrift vor den Zeilen, sie standen sonst unter "Neu"
+        awk -F'\t' -v a="$WORK/gone_codes.txt" 'FILENAME==a { g[$0]=1; next } (($1 "\t" $2) in g) && !(($1 "\t" $2) in done) { done[$1 "\t" $2]=1; print $2 "\t" $1 "\t" $3 }' "$WORK/gone_codes.txt" "$WORK/prev_codes.tsv" \
         | awk -F'\t' -v m="$(msg_raw CMP_PREV_GONE_ROW)" 'function f(t,a,b,c) { gsub(/%1/,a,t); gsub(/%2/,b,t); gsub(/%3/,c,t); return t } NR<=10 { print f(m, $1, $2, $3) }' | while IFS= read -r _gl; do out "          | $_gl" 1; done
-        out "          | $(msg CMP_PREV_GONE_DET)" 1; fi
+        fi
     else inf "$(msg CMP_PREV_SAME_INFO "$_pts")" 1; fi
   fi
 fi
@@ -2515,7 +2670,7 @@ if [ -s "$JIPS" ]; then
   out "" 1
 fi
 VULN_OPEN=$(grep -c "^OPEN" "$WORK/cve.txt" 2>/dev/null); VULN_OPEN=${VULN_OPEN:-0}
-RESULT="RESULT host=$HOST build=${BUILD:-?} mode=$MODE cli=$CLI_MODE window=${HOURS}h saml=$SAML vuln96=$VULN96 vuln_open=$VULN_OPEN vuln63=$VULN63 vuln79=$VULN9 isn_open=$ISN_OPEN traces=$TRACES mitigation=$MITIG_OK unsaved=$UNSAVED save_missing=$SAVE_MISSING compromise=$COMPROMISE red=$RED_COUNT yellow=$YEL_COUNT orange=$ORG_COUNT blocked_seen=${BLOCKED_SEEN:-0} trusted_seen=$TRUST_COUNT shell_sessions=${SHELL_N:-0} shell_suspect=${SHELL_SUSPECT:-0} crashes=${NCRASH:-0} new=${NEW_N:-0} gone=${GONE_N:-0} lang=$MSG_LANG coverage=$COVERAGE action=$ACTION rules=$RULES_VERSION script_sha256=${SCRIPT_SHA:-?} rules_sha256=${RULES_SHA:-?} msg_sha256=${MSG_SHA256:-?} custom=${CUSTOM_VERSION:-none} custom_sha256=${CUSTOM_SHA:-none} cve_custom=${CVE_CUSTOM_N:-0} cve_conflict=${CVE_CONFLICT_N:-0} runtime=$(( $(date +%s) - NOW ))s"
+RESULT="RESULT host=$HOST version=$VERSION build=${BUILD:-?} mode=$MODE cli=$CLI_MODE window=${HOURS}h saml=$SAML vuln96=$VULN96 vuln_open=$VULN_OPEN vuln63=$VULN63 vuln79=$VULN9 isn_open=$ISN_OPEN traces=$TRACES mitigation=$MITIG_OK unsaved=$UNSAVED save_missing=$SAVE_MISSING compromise=$COMPROMISE red=$RED_COUNT yellow=$YEL_COUNT orange=$ORG_COUNT blocked_seen=${BLOCKED_SEEN:-0} block_list=${QCB_STATE:-off} trusted_seen=$TRUST_COUNT shell_sessions=${SHELL_N:-0} shell_suspect=${SHELL_SUSPECT:-0} crashes=${NCRASH:-0} new=${NEW_N:-0} gone=${GONE_N:-0} lang=$MSG_LANG coverage=$COVERAGE action=$ACTION rules=$RULES_VERSION script_sha256=${SCRIPT_SHA:-?} rules_sha256=${RULES_SHA:-?} msg_sha256=${MSG_SHA256:-?} custom=${CUSTOM_VERSION:-none} custom_sha256=${CUSTOM_SHA:-none} cve_custom=${CVE_CUSTOM_N:-0} cve_conflict=${CVE_CONFLICT_N:-0} runtime=$(( $(date +%s) - NOW ))s"
 [ "${FOOTER:-1}" -eq 1 ] && { out "" 1; out "$(msg FOOT_CREATED "$VERSION" "$RULES_VERSION")" 1; }
 out "$RESULT" 1
 
@@ -2562,20 +2717,25 @@ if [ "$NO_OUT" -eq 0 ]; then
     echo "$(msg ADDR_IPS_HEAD2)"
     echo "$(msg ADDR_IPS_HEAD3)"
     echo "$(msg ADDR_IPS_HEAD4)"
-    sort "$JIPS" | awk -F'\t' '{ k=$1 FS $2; n[k]+=$3; src[k]=$4; bl[k]=$5; if ($6!="" && $6+0 >= ka[k]+0) ka[k]=$6; if ($7!="" && $7+0 >= ko[k]+0) ko[k]=$7; if ($8!="" && $8+0 >= kn[k]+0) kn[k]=$8 } END { for (k in n) printf "%s\t%d\t%s\t%s\t%s\t%s\t%s\n", k, n[k], src[k], bl[k], ka[k], ko[k], kn[k] }' | sort
+    # grund: staerkster Grund je Kategorie und Adresse (Rangfolge in rk); konto_adressen und konten_norm: hoechster Wert
+    sort "$JIPS" | awk -F'\t' 'function rk(g) { return g=="machine_rate" ? 7 : g=="machine_accounts" ? 6 : g=="machine_net" ? 5 : g=="sleeper" ? 4 : g=="bf_account" ? 3 : g=="injection_access" ? 2 : g=="injection_line" ? 1 : 0 }
+      { k=$1 FS $2; n[k]+=$3; src[k]=$4; bl[k]=$5; if ($6!="" && $6+0 >= ka[k]+0) ka[k]=$6; if ($7!="" && $7+0 >= ko[k]+0) ko[k]=$7; if ($8!="" && $8+0 >= kn[k]+0) kn[k]=$8
+        if ($9!="" && rk($9) > rk(gr[k])) gr[k]=$9; if ($10!="" && $10+0 >= kad[k]+0) kad[k]=$10; if ($11!="" && $11+0 >= knm[k]+0) knm[k]=$11 }
+      END { for (k in n) printf "%s\t%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", k, n[k], src[k], bl[k], ka[k], ko[k], kn[k], gr[k], kad[k], knm[k] }' | sort
   } > "$IPSFILE"; chmod 600 "$IPSFILE" 2>/dev/null
   NIPS=$(grep -cv '^#' "$IPSFILE")
   # kumulierte Liste je Appliance: Bestand plus Lauf, Schluessel Kategorie plus Adresse
   CUM="$(dirname "$OUTFILE")/ns_quickcheck_observed_ips.tsv"; TSH=$(date +'%Y-%m-%d %H:%M'); NEWIPS=0
   if [ "$NIPS" -gt 0 ] || [ -f "$CUM" ]; then
     { grep -v '^#' "$CUM" 2>/dev/null | awk '{ printf "B\t%s\n", $0 }'; grep -v '^#' "$IPSFILE" | awk '{ printf "L\t%s\n", $0 }'; } \
-      | awk -F'\t' -v ts="$TSH" -v hrs="$HOURS" '
+      | awk -F'\t' -v ts="$TSH" -v hrs="$HOURS" 'function rk(g) { return g=="machine_rate" ? 7 : g=="machine_accounts" ? 6 : g=="machine_net" ? 5 : g=="sleeper" ? 4 : g=="bf_account" ? 3 : g=="injection_access" ? 2 : g=="injection_line" ? 1 : 0 }
         # Bestand: neues Format 11 Spalten (NF==11); altes Format 8 Spalten (anzahl_gesamt, laeufe/tage) wird uebernommen: Summe als max, Fenster unbekannt (0)
-        $1=="B" && NF>=12 { k=$2 FS $3; n[k]=$4; nw[k]=$5; mxn[k]=$6; mxw[k]=$7; r[k]=$8; f[k]=$9; l[k]=$10; o[k]=$11; b[k]=$12; if (NF>=14) { km[k]=$13; kom[k]=$14 } next }
+        $1=="B" && NF>=12 { k=$2 FS $3; n[k]=$4; nw[k]=$5; mxn[k]=$6; mxw[k]=$7; r[k]=$8; f[k]=$9; l[k]=$10; o[k]=$11; b[k]=$12; if (NF>=14) { km[k]=$13; kom[k]=$14 } if (NF>=17) { gr[k]=$15; kad[k]=$16; knm[k]=$17 } next }
         $1=="B" { k=$2 FS $3; n[k]=$4; nw[k]=0; mxn[k]=$4; mxw[k]=0; r[k]=$5; f[k]=$6; l[k]=$7; o[k]=$8; b[k]=$9; next }
         $1=="L" { k=$2 FS $3; if (k in n) { n[k]=$4; nw[k]=hrs; if ($4+0 > mxn[k]+0) { mxn[k]=$4; mxw[k]=hrs } if (substr(l[k],1,10) != substr(ts,1,10)) r[k]++; l[k]=ts } else { n[k]=$4; nw[k]=hrs; mxn[k]=$4; mxw[k]=hrs; r[k]=1; f[k]=ts; l[k]=ts; o[k]=$5; new++ } b[k]=$6
-                   if ($7!="" && (km[k]=="" || $7+0 > km[k]+0)) km[k]=$7; if ($8!="" && (kom[k]=="" || $8+0 > kom[k]+0)) kom[k]=$8 }
-        END { for (k in n) printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", k, n[k], nw[k], mxn[k], mxw[k], r[k], f[k], l[k], o[k], b[k], km[k], kom[k]; printf "%d\n", new+0 > "/dev/stderr" }' 2>"$WORK/cum.new" | sort > "$WORK/cum.tsv"
+                   if ($7!="" && (km[k]=="" || $7+0 > km[k]+0)) km[k]=$7; if ($8!="" && (kom[k]=="" || $8+0 > kom[k]+0)) kom[k]=$8
+                   if ($10!="" && rk($10) > rk(gr[k])) gr[k]=$10; if ($11!="" && (kad[k]=="" || $11+0 > kad[k]+0)) kad[k]=$11; if ($12!="" && (knm[k]=="" || $12+0 > knm[k]+0)) knm[k]=$12 }
+        END { for (k in n) printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", k, n[k], nw[k], mxn[k], mxw[k], r[k], f[k], l[k], o[k], b[k], km[k], kom[k], gr[k], kad[k], knm[k]; printf "%d\n", new+0 > "/dev/stderr" }' 2>"$WORK/cum.new" | sort > "$WORK/cum.tsv"
     NEWIPS=$(cat "$WORK/cum.new"); CUMN=$(grep -c . "$WORK/cum.tsv"); SINCE=$(head -1 "$CUM" 2>/dev/null | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}' | head -1); [ -n "$SINCE" ] || SINCE="$TSH"
     { echo "$(msg ADDR_CUM_HEAD1 "$HOST" "$SINCE" "$CUMN" "$TSH")"
       echo "$(msg ADDR_CUM_HEAD2)"
@@ -2597,7 +2757,7 @@ if [ "$NO_OUT" -eq 0 ]; then
     my $hits = "{}";
     if (open(my $hh,"<",$ENV{HITS})) { my @p; while (<$hh>) { chomp; my ($n,$v)=split /\t/; push @p, j($n).": ".j($v) if defined $v } close $hh; $hits="{".join(",",@p)."}" }
     print "  \"mitigation_hits\": $hits,\n";
-    my @ips; if (open(my $ih,"<",$ENV{IPSFILE})) { while (<$ih>) { chomp; next if /^#/; my ($k,$ip,$n,$src,$bl,$ka,$ko,$kn)=split /\t/; push @ips, "{\"category\": ".j($k).", \"ip\": ".j($ip).", \"count\": ".($n+0).", \"observed_in\": ".j($src).", \"blocked\": ".j(defined $bl ? $bl : "").(defined $ka && $ka ne "" ? ", \"accounts\": ".($ka+0).", \"accounts_ok\": ".($ko+0).", \"fails_no_account\": ".($kn+0) : "")."}" if defined $ip } close $ih }
+    my @ips; if (open(my $ih,"<",$ENV{IPSFILE})) { while (<$ih>) { chomp; next if /^#/; my ($k,$ip,$n,$src,$bl,$ka,$ko,$kn,$gr,$kad,$knm)=split /\t/; push @ips, "{\"category\": ".j($k).", \"ip\": ".j($ip).", \"count\": ".($n+0).", \"observed_in\": ".j($src).", \"blocked\": ".j(defined $bl ? $bl : "").(defined $ka && $ka ne "" ? ", \"accounts\": ".($ka+0).", \"accounts_ok\": ".($ko+0).", \"fails_no_account\": ".($kn+0) : "").(defined $gr && $gr ne "" ? ", \"reason\": ".j($gr) : "").(defined $kad && $kad ne "" ? ", \"account_addresses\": ".($kad+0) : "").(defined $knm && $knm ne "" ? ", \"accounts_norm\": ".($knm+0) : "")."}" if defined $ip } close $ih }
     print "  \"observed_ips\": [".join(",",@ips)."],\n";
     my (@red,@yel,@org,@tru,$cur);
     if (open(my $fh,"<",$ENV{JFIND})) { while (<$fh>) { chomp; my ($k,$t)=split /\t/,$_,2; next unless defined $t; my $c="";

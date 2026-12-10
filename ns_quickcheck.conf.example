@@ -40,6 +40,15 @@ REPORT_UNPACKED_HOURS=48
 # Laufsperre: eine Sperre (ns_quickcheck.lock im Reportverzeichnis), die aelter ist als so viele Minuten, gilt als verwaist und wird uebernommen
 # Run lock: a lock (ns_quickcheck.lock in the report directory) older than this many minutes counts as stale and is taken over
 LOCK_MAX_MIN=120
+# Sperrliste des Sperr-Scripts netscaler-quickcheck-block: wird zusaetzlich zu ns_quickcheck.blocked_ips gelesen (gleiches Format; bei mehreren Zeilen je Adresse gilt das juengste Sperrdatum). Fehlt die Datei, passiert nichts. Leer = nicht lesen
+# Block list of the block script netscaler-quickcheck-block: read in addition to ns_quickcheck.blocked_ips (same format; if an address has several lines, the latest block date applies). A missing file is not an error. Empty = do not read
+QUICKCHECK_BLOCK_LIST=/var/nssnapshot/ns_quickcheck_block.blocked_ips
+# Namensanfang der Simple ACLs des Sperr-Scripts: dient nur der Angabe der Herkunft am Befund "Sperre greift nicht" und in der Zaehlung der Simple ACLs; die Zuordnung Regel zu Adresse laeuft ueber srcIP. Leer = keine Herkunftsangabe
+# Name prefix of the simple ACLs of the block script: only decides the origin shown at the finding "block not effective" and in the simple ACL count; rule and address are matched by srcIP. Empty = no origin shown
+QUICKCHECK_BLOCK_ACL_PREFIX="qcb_"
+# Lokale System-User anderer Werkzeuge (z. B. des Sperr-Scripts), durch Leerzeichen getrennt: kein Gelb "System-User neben nsroot", ihre Konto- und Bindungszeilen im Config-Diff sind INFO. Eine neue oder geaenderte Command-Policy eines Service-Kontos bleibt Gelb, die Bindung an superuser bleibt Befund. CLI_USER gilt immer als Service-Konto
+# Local system users of other tools (e.g. the block script), separated by spaces: no yellow "system users besides nsroot", their account and binding lines in the config diff are INFO. A new or changed command policy of a service account stays yellow, a binding to superuser stays a finding. CLI_USER always counts as a service account
+SERVICE_USERS=""
 # Eigene registrierbare Domains, durch Leerzeichen getrennt, auch interne AD-Domains (z. B. "firma.de firma.local"): alles darunter gilt als eigen und wird in den anon-Fassungen maskiert; Hostnamen aus Logzeilen ausserhalb dieser Domains gelten dann als fremd und bleiben lesbar
 # Own registrable domains, separated by spaces, internal AD domains included (e.g. "company.com company.local"): everything below them counts as own and is masked in the anon versions; host names from log lines outside these domains then count as foreign and stay readable
 OWN_DOMAINS=""

@@ -4,7 +4,8 @@
 #   Adresse an einem Tag nach dem Sperrdatum sind ROT "Sperre greift nicht" (seit 18.21: Access-Log, AAA, SSH), am Sperrtag
 #   und ohne Datum GELB; aktive Verbindungen und alles auf der Appliance bleiben Rot.
 # ACLs der Appliance (add ns simpleacl/acl ... DENY) gelten automatisch als gesperrt, ohne Datum (nur markiert).
-# Zeile: adresse_oder_netz ; seit (YYYY-MM-DD) ; Bemerkung
+# Zeile: adresse_oder_netz ; seit (YYYY-MM-DD, seit 18.25 wahlweise YYYY-MM-DD HH:MM) ; Bemerkung
+#   Mit Uhrzeit (Ortszeit der Appliance) ist auch der Sperrtag entscheidbar: Ereignisse nach der Minute sind Rot, davor kein Befund.
 #   Adresse Pflicht (IPv4 oder CIDR). Ohne Datum ist die Adresse nur markiert, Befunde bleiben Rot oder Gelb; erst mit Datum wird ORANGE.
 #   Zeilen ohne Datum nennt der Report als WARN mit Zeilennummer und als gelben Befund; der Lauf bricht deshalb nicht ab.
 #   Die Bemerkung ist intern: sie steht im Original-Report und in den Adresslisten, nie in den anon-Fassungen. Ticket, Namen, Ort der Sperre dort hinein.

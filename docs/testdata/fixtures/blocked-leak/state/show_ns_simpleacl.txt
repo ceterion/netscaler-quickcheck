@@ -1,0 +1,17 @@
+1)      Name: qcb_198_51_100_45_443
+        Action: DENY                           Hits: 0
+        srcIP = 198.51.100.45
+        Protocol: TCP                          DestPort = 443
+        TTL: 4664(seconds)
+ 
+2)      Name: qcb_198_51_100_45_80
+        Action: DENY                           Hits: 12
+        srcIP = 198.51.100.45
+        Protocol: TCP                          DestPort = 80
+        TTL: 1200(seconds)
+ 
+3)      Name: manuell_inc3
+        Action: DENY                           Hits: 3
+        srcIP = 198.51.100.46
+ 
+ Done

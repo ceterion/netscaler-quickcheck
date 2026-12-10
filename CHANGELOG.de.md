@@ -2,6 +2,26 @@
 
 Deutsch und führend. Englische Fassung: [CHANGELOG.md](CHANGELOG.md), spätestens zum Release nachgezogen. Release Notes je Release (englisch, zugleich Text des GitHub-Releases): `docs/releases/`. Das Regel-Changelog `ns_quickcheck.rules.changelog.md` wird nur deutsch geführt.
 
+## v18.28 (2026-12-10)
+
+Korrektur der README: Die Command-Policy für den Service-User enthielt `?`. Die NetScaler-CLI übernimmt das Zeichen nicht, die gespeicherte Policy erlaubte dann nur `whoami`; `show ns simpleacl` und `show ns runningConfig` wurden abgewiesen. Die Policy nutzt jetzt `*`, Abschnitt 3.1 beschreibt Prüfung und Ersatz für bestehende Installationen. Eine abgewiesene Abfrage von `show ns runningConfig` ist WARN statt INFO. Stock-Stand: 14.1-73.66 liefert `ns_monuploadd_err.pl` nicht mehr aus; fehlt die Datei dort, ist das OK, existiert sie, Gelb; fehlt sie auf einem Build ohne Eintrag, steht INFO statt nichts. Vergleich mit dem letzten Lauf: "Weggefallen" steht vor den weggefallenen Befunden. Regelstand 2026-12-10b: Ziel-Build 14.1-73.66 (veröffentlichter Build laut Lab-Installation), Bedingung von CVE-2026-120866 ohne Wortgrenze. Details: `docs/releases/v18.28.md`.
+
+## v18.27 (2026-12-10)
+
+Regelstand 2026-12-10: Citrix-Bulletin CTX697390 vom 10.12.2026 mit elf CVEs je Train (CVE-2026-141111 bis 141121), Fix ab 14.1-73.64, 13.1-64.43, 14.1-FIPS 73.64 und 13.1-FIPS 37.296. CVE-2026-141120 und 141121 gelten ohne Konfigbedingung: jede Appliance unter dem Fix-Build wird Rot mit `UPDATE`. CVE-2026-141110 betrifft die NetScaler SVM und ist nicht pruefbar. `RELEASED_14_1` ist leer, der Report nennt den Fix-Build des Bulletins als Ziel. Script und Kataloge sind bis auf die Versionsnummer unveraendert. Details: `docs/releases/v18.27.md`.
+
+## v18.26 (2026-12-02)
+
+Korrektur zu 18.25: Das Script stürzte auf der Appliance in Block 5 mit "Segmentation fault" ab. Ursache waren zwei neue Befehle, die auf oberster Ebene mit einer Klammergruppe vor einer Pipe begannen; daran scheitert der Parser der Appliance-Shell. Beide sind ohne Klammergruppe geschrieben, Funktion und Ausgabe sind gleich. `release.sh` weist die Form künftig ab, die README nennt `sh -n ns_quickcheck.sh` als Schritt nach dem Einspielen. Nur das Script ist geändert; Regelstand 2026-11-29 und Kataloge wie 18.25. Details: `docs/releases/v18.26.md`.
+
+## v18.25 (2026-12-02)
+
+Service-Konten: `SERVICE_USERS` nimmt lokale System-User anderer Werkzeuge aus dem Gelb "System-User neben nsroot" und aus dem Rot des Config-Diffs; ihre Zeilen bleiben als INFO sichtbar, eine neue oder geänderte Command-Policy eines Service-Kontos ist Gelb, die Bindung an `superuser` bleibt Befund. Simple ACLs: gezählt werden Regeln statt Ausgabezeilen, eine gescheiterte Abfrage ist WARN; am Befund "Sperre greift nicht" steht je Adresse die Regel mit Herkunft (`QUICKCHECK_BLOCK_ACL_PREFIX`, Vorgabe `qcb_`), Port, Restlaufzeit und Hits sowie die Liste der Sperrzeile, bei Zeilen des Sperr-Scripts ohne Regel "Keine Simple ACL aktiv". Sperrdatum wahlweise mit Uhrzeit (`YYYY-MM-DD HH:MM`), damit ist der Sperrtag entscheidbar. Hinweise des gelben Befunds je Gruppe, ohne festen Dateinamen. Vergleich mit dem letzten Lauf nur noch bei gleichem Fenster. Geändertes Verhalten: Die Command-Policy des eigenen Service-Users (`cp_<CLI_USER>_ro`) war im Config-Diff INFO und ist jetzt Gelb; der Befundtext "Simple ACLs vorhanden: n Zeile(n)" entfällt. Regelstand 2026-11-29 unverändert; Kataloge geändert; zwei neue Parameter. Details: `docs/releases/v18.25.md`.
+
+## v18.24 (2026-12-01)
+
+Zweite Sperrliste: `QUICKCHECK_BLOCK_LIST` (Vorgabe `/var/nssnapshot/ns_quickcheck_block.blocked_ips`) wird zusätzlich zu `ns_quickcheck.blocked_ips` gelesen; bei mehreren Zeilen je Adresse gilt das jüngste Sperrdatum, ein Sperrdatum in der Zukunft ist ungültig. RESULT mit `version=` und `block_list=`. Adresslisten: Kontozahlen für alle AAA-Adressen (bisher leere Werte sind jetzt gefüllt), neue Spalten `grund`, `konto_adressen`, `konten_norm` angehängt; `konten` zählt unverändert. Schnittstellen für lesende Werkzeuge in README 7.3.
+
 ## v18.23 (2026-12-01)
 
 HTML-Report im ceterion-Layout: Kopf mit eingebettetem Logo, Farben der ceterion-Palette, Fuß mit Version, Regelstand und Projektadresse. Befundfarben und Schutz (Maskierung, kein Script, Content-Security-Policy) unverändert; Text-Report, JSON und Listen unverändert.

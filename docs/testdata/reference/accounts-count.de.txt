@@ -1,9 +1,9 @@
-ns_quickcheck V  host=gw-01  modus=offline  fenster=1000000h  regeln=2026-11-29  cli=none  TS
+ns_quickcheck V  host=gw-01  modus=offline  fenster=1000000h  regeln=2026-12-10b  cli=none  TS
 Quelle: REPO/docs/testdata/fixtures/accounts-count
 Whitelist: nicht vorhanden (REPO/ns_quickcheck.whitelist); alle Befunde ungefiltert
 
 == 1 Build ==
-  [OK]    Build 14.1-73.57 enthaelt alle 41 Fix(es) fuer 14.1 der Regeldatei
+  [OK]    Build 14.1-73.64 enthaelt alle 52 Fix(es) fuer 14.1 der Regeldatei
   [INFO]  Letzter Boot: 2026-10-06 12:55 (N Tage)
 
 == 2 Exposure ==
@@ -59,7 +59,7 @@ Adressen dieses Laufs, aufgenommen in ns_quickcheck_observed_ips.tsv:
   1 Eintrag/Eintraege; reine Liste ohne vertraute Adressen: grep -v '^#' ns_quickcheck_observed_ips.tsv | grep -v '^trusted_' | cut -f2 | sort -u
 
 
-Erstellt mit netscaler-quickcheck V (Regelstand 2026-11-29), Apache 2.0, ceterion AG: ceterion.com/netscaler-quickcheck
-RESULT host=gw-01 build=14.1-73.57 mode=offline cli=none window=1000000h saml=0 vuln96=0 vuln_open=0 vuln63=0 vuln79=0 isn_open=0 traces=0 mitigation=0 unsaved=0 save_missing=0 compromise=0 red=0 yellow=2 orange=0 blocked_seen=0 trusted_seen=0 shell_sessions=0 shell_suspect=0 crashes=0 new=0 gone=0 lang=de coverage=full action=INVESTIGATE rules=2026-11-29 script_sha256=X rules_sha256=e1e7830f4eb1c4f7db0e47a795a66521e7195a6bd48b050d9dd12dcc2c8f78c5 msg_sha256=X custom=none custom_sha256=none cve_custom=0 cve_conflict=0 runtime=Ns
+Erstellt mit netscaler-quickcheck V (Regelstand 2026-12-10b), Apache 2.0, ceterion AG: ceterion.com/netscaler-quickcheck
+RESULT host=gw-01 version=V build=14.1-73.64 mode=offline cli=none window=1000000h saml=0 vuln96=0 vuln_open=0 vuln63=0 vuln79=0 isn_open=0 traces=0 mitigation=0 unsaved=0 save_missing=0 compromise=0 red=0 yellow=2 orange=0 blocked_seen=0 block_list=missing trusted_seen=0 shell_sessions=0 shell_suspect=0 crashes=0 new=0 gone=0 lang=de coverage=full action=INVESTIGATE rules=2026-12-10b script_sha256=X rules_sha256=07f6801dde3692eb40f1d64b82ae28301d22b10e4aff432fc29c2bc4f47643d6 msg_sha256=X custom=none custom_sha256=none cve_custom=0 cve_conflict=0 runtime=Ns
   [GELB]  21 Konto/Konten mit Fehlversuchen an mindestens 3 Tagen ohne jeden Erfolg (kumuliert ueber alle Laeufe; ns_quickcheck_observed_accounts.tsv):
           | Konten:        user441(5 Tage, 10) user500(5 Tage, 5) user501(5 Tage, 5) user502(5 Tage, 5) user503(5 Tage, 5) user504(5 Tage, 5) user505(5 Tage, 5)  - Kontoinhaber fragen (Geraet mit altem Passwort, Passwort-Manager) oder Fremdversuch auf dieses Konto

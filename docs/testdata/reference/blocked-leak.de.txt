@@ -1,11 +1,11 @@
-ns_quickcheck V  host=gw-01  modus=offline  fenster=1000000h  regeln=2026-11-29  cli=none  TS
+ns_quickcheck V  host=gw-01  modus=offline  fenster=1000000h  regeln=2026-12-10b  cli=none  TS
   [INFO]  Sperrliste: 8 Eintrag/Eintraege (ns_quickcheck.blocked_ips und ACLs der Appliance); Befunde zu gesperrten Adressen vor dem Sperrdatum werden ORANGE (abgedeckt)
-  [WARN]  Sperrliste: 2 Eintrag/Eintraege ohne Sperrdatum (Zeile(n) 5 6): nur markiert, kein ORANGE, keine Pruefung nach dem Sperrdatum. Datum (YYYY-MM-DD) als zweites Feld eintragen
+  [WARN]  Sperrliste: 2 Eintrag/Eintraege ohne Sperrdatum (Zeile(n) 5 6): nur markiert, kein ORANGE, keine Pruefung nach dem Sperrdatum. Datum (YYYY-MM-DD, wahlweise mit Uhrzeit HH:MM) als zweites Feld eintragen
 Quelle: REPO/docs/testdata/fixtures/blocked-leak
 Whitelist: nicht vorhanden (REPO/ns_quickcheck.whitelist); alle Befunde ungefiltert
 
 == 1 Build ==
-  [OK]    Build 14.1-73.57 enthaelt alle 41 Fix(es) fuer 14.1 der Regeldatei
+  [OK]    Build 14.1-73.64 enthaelt alle 52 Fix(es) fuer 14.1 der Regeldatei
   [INFO]  Letzter Boot: 2026-10-06 12:55 (N Tage)
 
 == 2 Exposure ==
@@ -31,21 +31,26 @@ Whitelist: nicht vorhanden (REPO/ns_quickcheck.whitelist); alle Befunde ungefilt
   [INFO]  Anmeldungen nicht geprueft: keine auth.log-Datei im Fenster (1000000h)
   [OK]    Keine Gateway-Anmeldefehler im Fenster
   [ROT]   Sperre greift nicht: 2 gesperrte Adresse(n) erreichen die Appliance nach ihrem Sperrdatum erneut:
-          | 198.51.100.45    Sperre ab 2026-10-15 [Bemerkung: INC-2 Fixture, Requests an Tagen nach dem Sperrdatum (Rot)]: 2 Ereignis(se) nach dem Sperrdatum, zuletzt 2026-10-22 11:00 (2 Request(s))
-          | 203.0.113.77     Sperre ab 2026-10-01 [Bemerkung: INC-6 Fixture, Netz _ Bereich (Rot fuer die Adresse daraus)]: 2 Ereignis(se) nach dem Sperrdatum, zuletzt 2026-10-21 11:00 (2 Request(s))
-          | Zu tun: Sperre pruefen. Ist die Regel vorhanden und aktiv, ist ihre Laufzeit abgelaufen, sitzt sie vor oder hinter dem Gateway? Auch moeglich: IPv6, anderer Weg, NAT-Adresse gesperrt statt Quelle, falsches Datum in ns_quickcheck.blocked_ips.
+          | 198.51.100.45    Sperre ab 2026-10-15 [Bemerkung: INC-2 Fixture, Requests an Tagen nach dem Sperrdatum (Rot)]: 2 Ereignis(se) nach dem Sperrdatum, zuletzt 2026-10-22 11:00 (2 Request(s)). Liste: ns_quickcheck.blocked_ips. Simple ACL aktiv (Sperr-Script): Port 443+80, Rest 20 min, Hits 12
+          | 203.0.113.77     Sperre ab 2026-10-01 [Bemerkung: INC-6 Fixture, Netz _ Bereich (Rot fuer die Adresse daraus)]: 2 Ereignis(se) nach dem Sperrdatum, zuletzt 2026-10-21 11:00 (2 Request(s)). Liste: ns_quickcheck.blocked_ips
+          | Zu tun: Sperre pruefen. Regel aktiv: Weg des Verkehrs pruefen (anderer Port, IPv6, NAT-Adresse statt Quelle gesperrt, Sperre vor oder hinter dem Gateway). Keine Regel aktiv: Sperre erneuern. Sonst: Datum in der genannten Sperrliste pruefen.
+          | Simple ACL: Stand zum Zeitpunkt des Laufs, zugeordnet ueber die Quelladresse der Regel. Regel aktiv und Hits 0 bei Ereignissen nach der Sperre: der Verkehr laeuft an der Regel vorbei, z. B. ueber einen anderen Port.
   [GELB]  4 gesperrte Adresse(n) im Fenster gesehen, vor oder nach der Sperre nicht entscheidbar (1 am Sperrtag, 3 ohne Sperrdatum):
-          | 198.51.100.46    Sperre ab 2026-10-21 [Bemerkung: INC-3 Fixture, Request nur am Sperrtag (Gelb)]: 1 Ereignis(se) am Sperrtag, zuletzt 2026-10-21 10:00 (1 Request(s)). Die Sperrliste kennt keine Uhrzeit
-          | 198.51.100.47    gesperrt ohne Datum [Bemerkung: INC-4 Fixture, ohne Datum (Gelb)]: 1 Ereignis(se), zuletzt 2026-10-21 10:00 (1 Request(s))
-          | 198.51.100.48    gesperrt ohne Datum [Bemerkung: 21.10.2026, INC-5 Fixture, Datum im falschen Format (zaehlt als ohne Datum)]: 1 Ereignis(se), zuletzt 2026-10-21 10:00 (1 Request(s))
+          | 198.51.100.46    Sperre ab 2026-10-21 [Bemerkung: INC-3 Fixture, Request nur am Sperrtag (Gelb)]: 1 Ereignis(se) am Sperrtag, zuletzt 2026-10-21 10:00 (1 Request(s)). Eintrag ohne Uhrzeit. Liste: ns_quickcheck.blocked_ips. Simple ACL aktiv (andere Regel): alle Ports, ohne Laufzeit, Hits 3
+          | 198.51.100.47    gesperrt ohne Datum [Bemerkung: INC-4 Fixture, ohne Datum (Gelb)]: 1 Ereignis(se), zuletzt 2026-10-21 10:00 (1 Request(s)). Liste: ns_quickcheck.blocked_ips
+          | 198.51.100.48    gesperrt ohne Datum [Bemerkung: 21.10.2026, INC-5 Fixture, Datum im falschen Format (zaehlt als ohne Datum)]: 1 Ereignis(se), zuletzt 2026-10-21 10:00 (1 Request(s)). Liste: ns_quickcheck.blocked_ips
           | 198.51.100.49    ACL der Appliance aus ns.conf, ohne Datum: 1 Ereignis(se), zuletzt 2026-10-21 10:00 (1 Request(s))
-          | Zu tun: Sperrdatum in ns_quickcheck.blocked_ips eintragen. Kommt die Adresse an einem Tag nach dem Sperrdatum wieder, wird der Befund Rot.
+          | Am Sperrtag: nichts zu tun. Am Folgetag entfaellt die Zeile, oder sie wird Rot, wenn die Adresse wiederkommt. Mit Uhrzeit im Sperrdatum ist auch der Sperrtag entscheidbar.
+          | Ohne Datum: Sperrdatum in der genannten Sperrliste nachtragen. Kommt die Adresse danach wieder, wird der Befund Rot.
+          | ACL aus ns.conf: die Config kennt kein Sperrdatum. Soll geprueft werden, ob die Sperre greift, die Adresse mit Datum in die Sperrliste des Betreibers eintragen.
+          | Simple ACL: Stand zum Zeitpunkt des Laufs, zugeordnet ueber die Quelladresse der Regel. Regel aktiv und Hits 0 bei Ereignissen nach der Sperre: der Verkehr laeuft an der Regel vorbei, z. B. ueber einen anderen Port.
   [GELB]  Sperrliste: 2 Eintrag/Eintraege ohne Sperrdatum (Zeile(n) 5 6)
-          | Zu tun: Datum (YYYY-MM-DD) als zweites Feld nachtragen. Ohne Datum wird kein Befund ORANGE, und ob die Sperre greift, laesst sich fuer diese Adressen nicht pruefen.
+          | Zu tun: Datum (YYYY-MM-DD, wahlweise mit Uhrzeit HH:MM) als zweites Feld nachtragen. Ohne Datum wird kein Befund ORANGE, und ob die Sperre greift, laesst sich fuer diese Adressen nicht pruefen.
 
 == 5 Kompromittierungs-Schnellcheck ==
   [INFO]  Monitor-Script laeuft unter dem Stock-Daemon (PID 4410, Parent: /netscaler/monuploadd monuploadd -P ) - regulaerer Mechanismus
   [OK]    Keine sicherheitsrelevanten Aenderungen zwischen ns.conf.0 und ns.conf
+  [INFO]  Simple ACLs: 3 Regel(n), 2 mit Laufzeit, 2 vom Sperr-Script (Praefix qcb_)
   [OK]    Keine Schnellcheck-Treffer (ersetzt keinen vollen IoC-Scan)
 
 == 6 Verdict ==
@@ -64,5 +69,5 @@ Adressen dieses Laufs, aufgenommen in ns_quickcheck_observed_ips.tsv:
   4 Eintrag/Eintraege; reine Liste ohne vertraute Adressen: grep -v '^#' ns_quickcheck_observed_ips.tsv | grep -v '^trusted_' | cut -f2 | sort -u
 
 
-Erstellt mit netscaler-quickcheck V (Regelstand 2026-11-29), Apache 2.0, ceterion AG: ceterion.com/netscaler-quickcheck
-RESULT host=gw-01 build=14.1-73.57 mode=offline cli=none window=1000000h saml=0 vuln96=0 vuln_open=0 vuln63=0 vuln79=0 isn_open=0 traces=0 mitigation=0 unsaved=0 save_missing=0 compromise=0 red=1 yellow=2 orange=1 blocked_seen=3 trusted_seen=0 shell_sessions=0 shell_suspect=0 crashes=0 new=0 gone=0 lang=de coverage=full action=INVESTIGATE rules=2026-11-29 script_sha256=X rules_sha256=e1e7830f4eb1c4f7db0e47a795a66521e7195a6bd48b050d9dd12dcc2c8f78c5 msg_sha256=X custom=none custom_sha256=none cve_custom=0 cve_conflict=0 runtime=Ns
+Erstellt mit netscaler-quickcheck V (Regelstand 2026-12-10b), Apache 2.0, ceterion AG: ceterion.com/netscaler-quickcheck
+RESULT host=gw-01 version=V build=14.1-73.64 mode=offline cli=none window=1000000h saml=0 vuln96=0 vuln_open=0 vuln63=0 vuln79=0 isn_open=0 traces=0 mitigation=0 unsaved=0 save_missing=0 compromise=0 red=1 yellow=2 orange=1 blocked_seen=3 block_list=missing trusted_seen=0 shell_sessions=0 shell_suspect=0 crashes=0 new=0 gone=0 lang=de coverage=full action=INVESTIGATE rules=2026-12-10b script_sha256=X rules_sha256=07f6801dde3692eb40f1d64b82ae28301d22b10e4aff432fc29c2bc4f47643d6 msg_sha256=X custom=none custom_sha256=none cve_custom=0 cve_conflict=0 runtime=Ns

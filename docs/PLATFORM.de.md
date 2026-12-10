@@ -35,6 +35,18 @@ Regel: keine `{ ... }` in `$( )`. Ersatz: Funktion definieren und in der Pipelin
 
 `docs/release.sh` prüft das per Lint (awk, verfolgt die Tiefe von `$( )` und meldet eine Klammergruppe bei Tiefe größer null; `|| { ... }` hinter einer geschlossenen Substitution ist erlaubt). Derselbe Lauf hat den nie ausgeführten mktemp-Fallback aus 1.0 gefunden, der dieselbe Form hatte. Ein Fixture-Lauf auf Linux ersetzt die NetScaler-Shell nicht: jede Script-Version muss einmal auf einer Appliance laufen, online und mit `--from`, bevor sie als validiert gilt.
 
+## Ergänzung 2026-12-02: Klammergruppe am Zeilenanfang vor einer Pipe
+
+Dritter Absturz derselben Familie, gefunden beim Betreiber-Lauf von Quickcheck 18.25: Beginnt ein Befehl auf oberster Ebene mit einer Klammergruppe und folgt eine Pipe, stürzt der Parser ab. Die einfachste Form reicht:
+
+```
+{ echo a; echo b; } | sort > /dev/null
+```
+
+Belegt mit `sh -n` (Exit 139) an sechs Varianten; mit `tr`, `;` in Hochkommas oder `${...:-}` hat es nichts zu tun. Innerhalb eines `if`-Blocks oder einer Funktion läuft dieselbe Form, sie steht dort seit Langem an mehreren Stellen im Script. Regel: Befehle nacheinander in eine Zwischendatei schreiben, dann weiterverarbeiten. `docs/release.sh` weist eine Klammergruppe am Zeilenanfang ab (Plattform-Lint 7).
+
+Vor dem ersten Lauf einer neuen Script-Version auf der Appliance: `sh -n ns_quickcheck.sh; echo $?`. Das parst, ohne etwas auszuführen; 0 ist in Ordnung, 139 ist ein Parser-Absturz. Die dabei entstehende `sh.core` löschen.
+
 ## BSD-sed und \t
 
 Die `sed` der NetScaler-Shell (FreeBSD) kennt `\t` weder im Muster noch in der Ersetzung; `sed 's/^/B\t/'` schreibt `Bt`. Am Arbeitsplatz mit GNU sed fällt das nicht auf. Gefunden am 2026-10-21: Die kumulierte Adressliste blieb auf der Appliance leer, die "Verwundbar"-Zeilen fehlten im JSON. Regel: Tabulatoren mit `awk '{ printf "B\t%s\n", $0 }'` oder `printf` erzeugen, nie mit sed; `docs/release.sh` lehnt `sed` mit `\t` ab (Plattform-Lint 2).

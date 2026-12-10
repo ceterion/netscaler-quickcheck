@@ -32,6 +32,12 @@ perl -ne 'next if /^\s*#/; if (/(^|[;|&(\s])(comm|timeout|realpath|tac|shuf|npro
 # Plattform-Lint 6: Anfuehrungszeichen oder Klammern in ${...}-Mustern; an einer solchen Zeile stuerzte der Parser der FreeBSD-sh ab
 # (Lab 04.11.2026). Schleifen in $( ) sind dagegen unkritisch (seit 17.x im Einsatz), die Ursache des dritten Crashs blieb ungeklaert.
 perl -ne 'next if /^\s*#/; if (/\$\{[A-Za-z_][A-Za-z0-9_]*[#%]{1,2}[^}]*["()]/) { print "$.: Anfuehrungszeichen/Klammer im \${}-Muster: $_"; $bad=1 } END { exit($bad?1:0) }' ns_quickcheck.sh || { echo "release.sh: Plattform-Lint FAIL: Muster in \${} mit Anfuehrungszeichen oder Klammer" >&2; exit 1; }
+# Plattform-Lint 7 (18.26): Klammergruppe am Zeilenanfang. Beginnt ein Befehl auf oberster Ebene mit { ...; } und folgt eine Pipe, stuerzt
+# der Parser der Appliance-Shell ab (Betreiber-Lauf 18.25, 02.12.2026, belegt mit sh -n); in if-Bloecken und Funktionen laeuft die Form.
+perl -ne 'next if /^\s*#/; if (/^\{(\s|$)/) { print "$.: Klammergruppe am Zeilenanfang: $_"; $bad=1 } END { exit($bad?1:0) }' ns_quickcheck.sh || { echo "release.sh: Plattform-Lint FAIL: Klammergruppe am Zeilenanfang (oberste Ebene)" >&2; exit 1; }
+# Regel-Lint (18.28): keine Wortgrenze \b in den Bedingungen der CVE-Tabelle. Das Script reicht die Zeilen ueber echo weiter; je nach Shell
+# wird \b dabei zum Steuerzeichen und das Muster trifft nie (Test-Shell), auf der Appliance bleibt es ungetestet. Leerzeichen oder ( |$) schreiben.
+if sed -n "/^CVE_TABLE='/,/^'/p" ns_quickcheck.rules | grep -n '\\b'; then echo "release.sh: Regel-Lint FAIL: \\b in CVE_TABLE (Wortgrenze als Leerzeichen oder ( |\$) schreiben)" >&2; exit 1; fi
 # Kundendaten-Lint (18.1): oeffentliche Adressen und Kontonamen ausserhalb der Fixture- und Dokumentationsmuster in Script,
 # Katalogen, Hauptdoku und Release-Notes (nicht in Regeldatei, Provenance und Regel-Changelog: dort stehen Indikatoren).
 # Treffer heisst anschauen, nicht automatisch loeschen. Ausnahmen in docs/tools/lint_allow.txt (eine Zeichenfolge je Zeile).

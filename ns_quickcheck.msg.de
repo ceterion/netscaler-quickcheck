@@ -38,9 +38,14 @@ HDR_TRUSTED_LIST	Vertrauensliste: %1 Eintrag/Eintraege (ns_quickcheck.trusted_ip
 HDR_TRUSTED_BAD_LINES	Vertrauensliste: Zeile(n) %1 uebergangen (keine IPv4-Adresse; Format: adresse ; bis ; Bemerkung)
 HDR_TRUSTED_AND_BLOCKED	%1 steht in trusted_ips und in der Sperrliste; die Sperrliste gilt
 HDR_BLOCKED_LIST	Sperrliste: %1 Eintrag/Eintraege (ns_quickcheck.blocked_ips und ACLs der Appliance); Befunde zu gesperrten Adressen vor dem Sperrdatum werden ORANGE (abgedeckt)
-HDR_BLOCKED_NODATE_WARN	Sperrliste: %1 Eintrag/Eintraege ohne Sperrdatum (Zeile(n) %2%3): nur markiert, kein ORANGE, keine Pruefung nach dem Sperrdatum. Datum (YYYY-MM-DD) als zweites Feld eintragen
+HDR_BLOCKED_NODATE_WARN	Sperrliste: %1 Eintrag/Eintraege ohne Sperrdatum (Zeile(n) %2%3): nur markiert, kein ORANGE, keine Pruefung nach dem Sperrdatum. Datum (YYYY-MM-DD, wahlweise mit Uhrzeit HH:MM) als zweites Feld eintragen
 HDR_BLOCKED_NODATE_MORE_FRAG	 und %1 weitere
 HDR_BLOCKED_BAD_LINES	Sperrliste: Zeile(n) %1 uebergangen (keine IPv4-Adresse; Format: adresse ; seit ; Bemerkung)
+HDR_BLOCK_LIST_INFO	Sperrliste des Sperr-Scripts: %1 Eintrag/Eintraege gelesen (%2); bei mehreren Zeilen je Adresse gilt das juengste Sperrdatum
+HDR_BLOCK_LIST_BAD_LINES	Sperrliste %1: Zeile(n) %2 uebergangen (keine IPv4-Adresse; Format: adresse ; seit ; Bemerkung)
+HDR_BLOCK_LIST_IGNORED	Sperrliste %1 nicht gelesen: Datei ist fuer Gruppe oder andere schreibbar (chmod 600)
+HDR_BLOCKED_FUTURE_WARN	Sperrliste %1: Zeile(n) %2 uebergangen, Sperrzeitpunkt liegt in der Zukunft
+HDR_SERVICE_USERS_INFO	Service-Konten (SERVICE_USERS): %1. Ihre Konto- und Bindungszeilen im Config-Diff sind INFO, Aenderungen an ihrer Command-Policy Gelb
 HDR_IOC_INACTIVE	Regeldatei Format 2: %1 Indikator-Zeile(n) inaktiv (Fundstelle ausstehend oder zur Entfernung markiert)
 HDR_OFFLINE_SOURCE	Quelle: %1
 HDR_CLI_OFF	CLI-Ebene aus: %1
@@ -70,7 +75,7 @@ BUILD_CVE_FIX_INVALID_FRAG	%1 %2: Fix-Build '%3' ungueltig
 BUILD_CVE_COND_FRAG	 (Bedingung: %1 konfiguriert)
 BUILD_VULN_NOFIX_RED	Build %1 ist VERWUNDBAR gegen %2 (%3), kein Fix-Build veroeffentlicht: %4
 BUILD_VULN_RED	Build %1 ist VERWUNDBAR gegen %2 (%3), Fix ab %4: %5
-BUILD_TARGET_RELEASED	Ziel-Build fuer diesen Train: %1-%2 (veroeffentlichter Build laut Release-Notes; Fix-Stand des Bulletins ab %1-%3)
+BUILD_TARGET_RELEASED	Ziel-Build fuer diesen Train: %1-%2 (veroeffentlichter Build, Quelle in der Regeldatei an RELEASED_*; Fix-Stand des Bulletins ab %1-%3)
 BUILD_TARGET	Ziel-Build fuer diesen Train: %1-%2
 BUILD_ALL_FIXED_OK	Build %1 enthaelt alle %2 Fix(es) fuer %3%4%5
 BUILD_FIX_NA_FRAG	, %1 CVE(s) ohne konfigurierte Bedingung
@@ -128,11 +133,12 @@ ADDR_SRC_SHELL	auth.log Anmeldung vor Shell-Sitzung mit verdaechtigen Befehlen
 TRACE_COV_ROTATION_FRAG	 %1 reicht nur bis %2 (%3 Dateien, rund %4 Tage je Rotation);
 TRACE_COV_ROTATION_INFO	Logbestand kuerzer als das Fenster (Beginn %1):%2 aeltere Ereignisse sind nicht mehr pruefbar, die kumulierte Adressliste haelt sie; Fenster verkuerzen oder Rotation in /etc/newsyslog.conf vergroessern
 PROFILE_INFO	Laufzeit je Block (QC_PROFILE=1; Start-Ende Dauer): %1
-CMP_PREV_INFO	Vergleich mit dem letzten Lauf (%1): %2 Befund(e) neu, %3 weggefallen
+CMP_PREV_INFO	Vergleich mit dem letzten Lauf gleichen Fensters (%1): %2 Befund(e) neu, %3 weggefallen
 CMP_PREV_NEW_DET	Neu:           %1
 CMP_PREV_GONE_ROW	%1 (%2): %3
 CMP_PREV_GONE_DET	Weggefallen:   nicht mehr im Logbestand oder behoben; Adressen stehen weiter in ns_quickcheck_observed_ips.tsv
-CMP_PREV_SAME_INFO	Vergleich mit dem letzten Lauf (%1): keine neuen und keine weggefallenen Rot-/Gelb-Befunde
+CMP_PREV_SAME_INFO	Vergleich mit dem letzten Lauf gleichen Fensters (%1): keine neuen und keine weggefallenen Rot-/Gelb-Befunde
+CMP_PREV_NO_WINDOW_INFO	Vergleich mit dem letzten Lauf entfaellt: kein frueherer Lauf mit Fenster %1 h im Reportverzeichnis
 TRACE_COV_NO_NSLOG_FRAG	 ns.log-Familie fehlt im Fenster;
 TRACE_COV_NO_HTTPACCESS_FRAG	 httpaccess fehlt im Fenster (Dropper, Sondierung, Quellen);
 TRACE_COV_UNREADABLE_FRAG	 %1 Logdatei(en) nicht lesbar;
@@ -240,14 +246,27 @@ TRACE_DROP_COVERED_TODO_DET	Zu tun: nichts; der naechste Lauf zeigt, ob die Sper
 BLOCK_LEAK_RED	Sperre greift nicht: %1 gesperrte Adresse(n) erreichen die Appliance nach ihrem Sperrdatum erneut:
 BLOCK_LEAK_ROW	%1 Sperre ab %2%3: %4 Ereignis(se) nach dem Sperrdatum, zuletzt %5 (%6)
 BLOCK_MORE_DET	und %1 weitere Adresse(n); gezeigt sind die 20 mit den meisten Ereignissen
-BLOCK_LEAK_TODO_DET	Zu tun: Sperre pruefen. Ist die Regel vorhanden und aktiv, ist ihre Laufzeit abgelaufen, sitzt sie vor oder hinter dem Gateway? Auch moeglich: IPv6, anderer Weg, NAT-Adresse gesperrt statt Quelle, falsches Datum in ns_quickcheck.blocked_ips.
+BLOCK_LEAK_TODO_DET	Zu tun: Sperre pruefen. Regel aktiv: Weg des Verkehrs pruefen (anderer Port, IPv6, NAT-Adresse statt Quelle gesperrt, Sperre vor oder hinter dem Gateway). Keine Regel aktiv: Sperre erneuern. Sonst: Datum in der genannten Sperrliste pruefen.
 BLOCK_UNSURE_YEL	%1 gesperrte Adresse(n) im Fenster gesehen, vor oder nach der Sperre nicht entscheidbar (%2 am Sperrtag, %3 ohne Sperrdatum):
-BLOCK_UNSURE_DAY_ROW	%1 Sperre ab %2%3: %4 Ereignis(se) am Sperrtag, zuletzt %5 (%6). Die Sperrliste kennt keine Uhrzeit
+BLOCK_UNSURE_DAY_ROW	%1 Sperre ab %2%3: %4 Ereignis(se) am Sperrtag, zuletzt %5 (%6). Eintrag ohne Uhrzeit
 BLOCK_UNSURE_NODATE_ROW	%1 gesperrt ohne Datum%2%3: %4 Ereignis(se), zuletzt %5 (%6)
 BLOCK_UNSURE_ACL_ROW	%1 ACL der Appliance aus ns.conf, ohne Datum%2%3: %4 Ereignis(se), zuletzt %5 (%6)
-BLOCK_UNSURE_TODO_DET	Zu tun: Sperrdatum in ns_quickcheck.blocked_ips eintragen. Kommt die Adresse an einem Tag nach dem Sperrdatum wieder, wird der Befund Rot.
+BLOCK_UNSURE_DAY_TODO_DET	Am Sperrtag: nichts zu tun. Am Folgetag entfaellt die Zeile, oder sie wird Rot, wenn die Adresse wiederkommt. Mit Uhrzeit im Sperrdatum ist auch der Sperrtag entscheidbar.
+BLOCK_UNSURE_NODATE_TODO_DET	Ohne Datum: Sperrdatum in der genannten Sperrliste nachtragen. Kommt die Adresse danach wieder, wird der Befund Rot.
+BLOCK_UNSURE_ACL_TODO_DET	ACL aus ns.conf: die Config kennt kein Sperrdatum. Soll geprueft werden, ob die Sperre greift, die Adresse mit Datum in die Sperrliste des Betreibers eintragen.
+BLOCK_SRC_FRAG	. Liste: %1
+BLOCK_ACL_ON_FRAG	. Simple ACL aktiv (%1): %2, %3, Hits %4
+BLOCK_ACL_OFF_FRAG	. Keine Simple ACL aktiv
+BLOCK_ACL_SRC_QCB_FRAG	Sperr-Script
+BLOCK_ACL_SRC_OTHER_FRAG	andere Regel
+BLOCK_ACL_REST_FRAG	Rest %1 min
+BLOCK_ACL_NOTTL_FRAG	ohne Laufzeit
+BLOCK_ACL_ANYPORT_FRAG	alle Ports
+BLOCK_ACL_PORT_FRAG	Port %1
+BLOCK_ACL_SNAPSHOT_DET	Simple ACL: Stand zum Zeitpunkt des Laufs, zugeordnet ueber die Quelladresse der Regel. Regel aktiv und Hits 0 bei Ereignissen nach der Sperre: der Verkehr laeuft an der Regel vorbei, z. B. ueber einen anderen Port.
+BLOCK_QCB_NORULE_INFO	Sperrliste %3: %1 von %2 Adresse(n) ohne aktive Simple ACL (Laufzeit abgelaufen oder nie gesetzt); Stand zum Zeitpunkt des Laufs, kein Befund
 BLOCK_NODATE_YEL	Sperrliste: %1 Eintrag/Eintraege ohne Sperrdatum (Zeile(n) %2%3)
-BLOCK_NODATE_TODO_DET	Zu tun: Datum (YYYY-MM-DD) als zweites Feld nachtragen. Ohne Datum wird kein Befund ORANGE, und ob die Sperre greift, laesst sich fuer diese Adressen nicht pruefen.
+BLOCK_NODATE_TODO_DET	Zu tun: Datum (YYYY-MM-DD, wahlweise mit Uhrzeit HH:MM) als zweites Feld nachtragen. Ohne Datum wird kein Befund ORANGE, und ob die Sperre greift, laesst sich fuer diese Adressen nicht pruefen.
 BLOCK_KIND_ACC_FRAG	Request(s)
 BLOCK_KIND_AAA_FAIL_FRAG	AAA-Fehlversuch(e)
 BLOCK_KIND_AAA_OK_FRAG	AAA-Erfolg(e)
@@ -425,12 +444,16 @@ CHECK_MONITOR_CHILD_RED	Kindprozess des Monitor-Scripts (PID %1) ist Shell oder 
 CHECK_HASH_NO_STOCK	%1: sha256 %2 (Stock-Wert fuer Build %3 nicht hinterlegt, nur Dokumentation)
 CHECK_HASH_STOCK_OK	%1: Hash entspricht dem Stock-Wert fuer %2
 CHECK_HASH_MISMATCH_RED	%1: Hash weicht vom Stock-Wert fuer %2 ab (ist %3) - Datei veraendert
+CHECK_HASH_ABSENT_OK	%1: nicht vorhanden, wie im Stock-Stand von %2
+CHECK_HASH_FILE_MISSING	%1: Datei nicht vorhanden; fuer Build %2 ist kein Stock-Stand hinterlegt (nur Dokumentation)
+CHECK_HASH_PRESENT_YEL	%1 existiert (geaendert %3, sha256 %4), der Stock-Stand von %2 enthaelt die Datei nicht - Herkunft klaeren
 CHECK_OUTBOUND_RED	Aktive Verbindung zu einem Payload-Host oder bekannter Angreifer-Adresse:
 CHECK_LOCAL_USERS_YEL	Lokale System-User neben nsroot: %1 - jeden bestaetigen (Angreifer legen eigene an, z. B. sec_monitor)
 CHECK_SEC_MONITOR_RED	System-User sec_monitor = bekannte Backdoor (LevelBlue)
 CHECK_EPA_NOAUTH_RED	EPA-Default-Gruppe NO_AUTH in ns.conf - EPA faktisch aus (Wiz-Payload)
 CHECK_SH_SETUID_RED	/bin/sh hat setuid/setgid (%1) - Post-Exploitation-Schritt
-CHECK_SVC_USER_CHANGED	Service-User dieses Verfahrens (%1) wurde zwischen den letzten beiden Saves angelegt oder geaendert (%2 Zeile(n), kein Befund)
+CHECK_SVC_USER_CHANGED	Service-Konto (%1): %2 Config-Zeile(n) zwischen den letzten beiden Saves angelegt oder geaendert (kein Befund):
+CHECK_SVC_POLICY_YEL	%1 Config-Zeile(n) zur Command-Policy eines Service-Kontos zwischen %2 und %3 angelegt oder geaendert - Rechte pruefen:
 CHECK_SAVED_DIFF_RED	%1 gespeicherte Config-Aenderung(en) an User, Auth, EPA oder Management zwischen %2 und %3 - jede bestaetigen:
 CHECK_SAVED_DIFF_YEL	%1 gespeicherte Config-Aenderung(en) an sicherheitsrelevanten Objekten zwischen %2 und %3:
 CHECK_DIFF_ADDED	[neu]
@@ -441,9 +464,12 @@ CHECK_UNSAVED_YEL	%1 ungespeicherte Zeile(n) in der laufenden Config (eigene Aen
 CHECK_DIFF_RUNNING_ONLY	[nur laufend]
 CHECK_DIFF_SAVED_ONLY	[nur gespeichert]
 CHECK_UNSAVED_NONE_OK	Laufende Config entspricht ns.conf (keine ungespeicherten Aenderungen)
-CHECK_RUNNING_EMPTY	show ns runningConfig lieferte keine verwertbare Ausgabe
+CHECK_RUNNING_WARN	show ns runningConfig lieferte keine verwertbare Ausgabe: %1. Der Vergleich laufende gegen gespeicherte Config entfaellt in diesem Lauf; Command-Policy des Service-Kontos pruefen (README 3.1)
+CHECK_RUNNING_NOOUT_FRAG	keine Ausgabe
 CHECK_AAA_SESSIONS	Aktive AAA-Sessions: %1 Zeile(n) (Details im Report)
-CHECK_SIMPLEACL	Simple ACLs vorhanden: %1 Zeile(n)
+CHECK_SIMPLEACL	Simple ACLs: %1 Regel(n), %2 mit Laufzeit%3
+CHECK_SIMPLEACL_QCB_FRAG	, %1 vom Sperr-Script (Praefix %2)
+CHECK_SIMPLEACL_WARN	Simple ACLs nicht lesbar (show ns simpleacl): %1. Der Vermerk zur Simple ACL am Sperr-Befund entfaellt in diesem Lauf
 CHECK_CMP_NO_SPACE	--compare %1: zu wenig Platz unter %2 (%3 KB frei, etwa %4 KB noetig) - Set %5 nicht entpackt
 CHECK_CMP_EXTRACT_FAIL	--compare %1: Set %2 konnte nicht entpackt werden (%3)
 CHECK_CMP_NO_SET	--compare %1: kein Snapshot-Set in %2/out gefunden
@@ -514,12 +540,12 @@ ADDR_STATUS_KNOWN	bekannt seit %1, an %2 Tag(en)
 ADDR_BLOCKED_NO	Sperrliste: nein
 ADDR_BLOCKED_SINCE	Sperre ab %1
 ADDR_RUN_LIST_TOTAL	  %1 Eintrag/Eintraege; reine Liste ohne vertraute Adressen: grep -v '^#' ns_quickcheck_observed_ips.tsv | grep -v '^trusted_' | cut -f2 | sort -u
-ADDR_IPS_HEAD1	# beobachtete fremde Adressen dieses Laufs, je Kategorie zusammengefasst: kategorie TAB adresse TAB anzahl TAB beobachtung TAB gesperrt (bemerkung|seit aus ns_quickcheck.blocked_ips oder netscaler-ACL; intern, vor Weitergabe entfernen) TAB konten TAB konten_ok TAB fehl_ohne_konto (nur AAA-Kategorien: verschiedene Konten mit Fehlversuch, mit Erfolg, Fehlversuche ohne Kontonamen; konten ist Untergrenze, wenn fehl_ohne_konto > 0; sonst leer)
+ADDR_IPS_HEAD1	# beobachtete fremde Adressen dieses Laufs, je Kategorie zusammengefasst: kategorie TAB adresse TAB anzahl TAB beobachtung TAB gesperrt (bemerkung|seit aus ns_quickcheck.blocked_ips oder netscaler-ACL; intern, vor Weitergabe entfernen) TAB konten TAB konten_ok TAB fehl_ohne_konto (nur AAA-Kategorien: verschiedene Konten mit Fehlversuch, mit Erfolg, Fehlversuche ohne Kontonamen; konten ist Untergrenze, wenn fehl_ohne_konto > 0; sonst leer) TAB grund TAB konto_adressen TAB konten_norm (ab 18.24: grund = machine_rate, machine_accounts, machine_net, sleeper, bf_account, injection_access, injection_line oder leer; konto_adressen = Adressen, die dasselbe Konto beschiessen, nur bei bf_account; konten_norm = Konten ohne das Suffix @domain)
 ADDR_IPS_HEAD2	# Kategorien: payload_download_host (im Injection-Payload genannt), injection_source (Logon-Request zur Versuchszeit, bei NAT die NAT-Adresse),
 ADDR_IPS_HEAD3	#   dropper_requester (Requests auf nsgclient-Pfade; legitime Linux-Clients moeglich), outbound_hit (aktive Verbindung zu Angreifer-Adresse), blocked_leak (gesperrte Adresse nach ihrem Sperrdatum erneut gesehen, 18.22)
 ADDR_IPS_HEAD4	# Vor einer Blockliste pruefen: geteilte Infrastruktur (CDN, Cloudflare WARP, Proxies, NAT) blockt Unbeteiligte mit. Keine Adresse aus RFC 1918 oder eigene.
 ADDR_CUM_HEAD1	# ns_quickcheck_observed_ips.tsv - kumulierte Adressliste dieser Appliance, fortgeschrieben je Lauf. Host %1, seit %2, %3 Eintraege, Stand %4
-ADDR_CUM_HEAD2	# Spalten: kategorie TAB adresse TAB anzahl_zuletzt TAB zuletzt_fenster_h TAB anzahl_max TAB max_fenster_h TAB tage TAB zuerst_gesehen TAB zuletzt_gesehen TAB beobachtung TAB gesperrt (bemerkung|seit; intern, vor Weitergabe entfernen) TAB konten_max TAB konten_ok_max (ab 18.16: hoechste Kontozahlen je Lauf; leer bei Zeilen aus aelteren Laeufen = unbekannt, nicht 0)
+ADDR_CUM_HEAD2	# Spalten: kategorie TAB adresse TAB anzahl_zuletzt TAB zuletzt_fenster_h TAB anzahl_max TAB max_fenster_h TAB tage TAB zuerst_gesehen TAB zuletzt_gesehen TAB beobachtung TAB gesperrt (bemerkung|seit; intern, vor Weitergabe entfernen) TAB konten_max TAB konten_ok_max (ab 18.16: hoechste Kontozahlen je Lauf; leer bei Zeilen aus aelteren Laeufen = unbekannt, nicht 0) TAB grund TAB konto_adressen_max TAB konten_norm_max (ab 18.24: staerkster je gesehener Grund in der Rangfolge machine_rate, machine_accounts, machine_net, sleeper, bf_account; hoechste Werte je Lauf; leer bei aelteren Zeilen = unbekannt)
 ADDR_CUM_HEAD3	# anzahl_zuletzt = Treffer des letzten Laufs in dessen Fenster (zuletzt_fenster_h Stunden); anzahl_max = hoechster je gesehener Wert mit seinem Fenster. Keine Summe: jeder Lauf liest dieselben Logs erneut.
 ADDR_CUM_HEAD4	# tage = Kalendertage, an denen ein Lauf die Adresse sah (mehrere Laeufe am Tag zaehlen einmal). Dateien von Script-Staenden vor 17.28 (Summe, Laeufe) werden uebernommen, die alten Zahlen sind zu hoch; fuer saubere Werte die Datei loeschen, sie baut sich neu auf.
 ADDR_CUM_HEAD5	# Kategorien: payload_download_host, injection_source, dropper_requester, outbound_hit, blocked_leak (Bedeutung: README 5.2)

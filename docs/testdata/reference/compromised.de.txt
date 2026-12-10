@@ -1,4 +1,4 @@
-ns_quickcheck V  host=gw-01  modus=offline  fenster=1000000h  regeln=2026-11-29  cli=none  TS
+ns_quickcheck V  host=gw-01  modus=offline  fenster=1000000h  regeln=2026-12-10b  cli=none  TS
 Quelle: REPO/docs/testdata/fixtures/compromised
 Whitelist: nicht vorhanden (REPO/ns_quickcheck.whitelist); alle Befunde ungefiltert
 
@@ -14,7 +14,13 @@ Whitelist: nicht vorhanden (REPO/ns_quickcheck.whitelist); alle Befunde ungefilt
   [ROT]   Build 14.1-73.41 ist VERWUNDBAR gegen CVE-2026-111338 (CTX697305), Fix ab 14.1-73.57: Logging (CWE-532): /var/log/httperror.log kann nach einem Logout Anmeldematerial enthalten, lokaler Lesezugriff, CVSS 4.0 6.9; Rotationen und Support-Bundles aus der Zeit vor dem Upgrade enthalten es moeglicherweise weiter: geschuetzt sichern, Aufbewahrung mit dem Incident-Prozess abstimmen, Bundles als sensibel behandeln (Einschaetzung, keine Herstelleranweisung)
   [ROT]   Build 14.1-73.41 ist VERWUNDBAR gegen CVE-2026-120863 (CTX697305), Fix ab 14.1-73.57: Management Plane, Speicherkorruption (CWE-119), DoS, CVSS 4.0 8.7; nur relevant, wenn NSIP/NSIP6 von nicht vertrauenswuerdigen Hosts erreichbar ist (Netzfrage, nicht aus ns.conf pruefbar)
   [ROT]   Build 14.1-73.41 ist VERWUNDBAR gegen CVE-2026-120864 (CTX697305), Fix ab 14.1-73.57: ICA Proxy (VPN-, AAA- oder CR-vServer HDX), Speicherkorruption (CWE-119), CVSS 4.0 9.3 (Bedingung: ^add (vpn|authentication) vserver |^add cr vserver [^ ]+ HDX  konfiguriert)
-  [INFO]  Ziel-Build fuer diesen Train: 14.1-73.58 (veroeffentlichter Build laut Release-Notes; Fix-Stand des Bulletins ab 14.1-73.57)
+  [ROT]   Build 14.1-73.41 ist VERWUNDBAR gegen CVE-2026-141111 (CTX697390), Fix ab 14.1-73.64: Gateway (SSL VPN, ICA Proxy, CVPN, RDP Proxy) oder AAA-vServer, mehrere Speicherueberlaeufe (CWE-119): DoS und moegliche Remote Code Execution laut Hersteller, CVSS 4.0 9.3 (Bedingung: ^add (vpn|authentication) vserver  konfiguriert)
+  [ROT]   Build 14.1-73.41 ist VERWUNDBAR gegen CVE-2026-141115 (CTX697390), Fix ab 14.1-73.64: SSL/TLS/DTLS-Verarbeitung (vServer, Service, DTLS, SSL-Interception, Encryption Key, ICA-Policy), mehrere Speicherueberlaeufe (CWE-120), DoS, CVSS 4.0 8.7; Muster des Bulletins, Typ mit Leerzeichen abgeschlossen, encryptionKey-Muster als Schluessel oder Ausdruck gelesen (Bedingung: ^add (lb|cs|cr|vpn|authentication) vserver [^ ]+ (SSL|SSL_TCP|SSL_DIAMETER|SSL_FIX|SSL_PROXY|SSL_PUSH|USER_SSL_TCP|SIP_SSL|MONGO_TLS|MQTT_TLS|DOT|HTTP_QUIC) |^add (service [^ ]+ [^ ]+|serviceGroup [^ ]+) (SSL|SSL_TCP|SSL_DIAMETER|SSL_FIX|USER_SSL_TCP|SIP_SSL|LOGSTREAM_SSL|MONGO_TLS|MQTT_TLS|DOT|ADNS_DOT|ADNS_DOH|HTTP_QUIC|DTLS) |^add (lb|vpn) vserver [^ ]+ DTLS |^(add|set) (cs|vpn) vserver [^ ]+ .*-dtls ON|^(add|set) ssl profile [^ ]+ .*-sslInterception ENABLED|^add ns encryptionKey |\.(DECRYPT|ENCRYPT)\(|^bind ((vpn|cs|cr) vserver [^ ]+|appflow global) .*-type ICA_REQ(UEST|_DEFAULT|_OVERRIDE) konfiguriert)
+  [ROT]   Build 14.1-73.41 ist VERWUNDBAR gegen CVE-2026-141117 (CTX697390), Fix ab 14.1-73.64: HTTP/1.x, HTTP/2 und HTTP/3 auf LB-, CS- oder VPN-vServer, Speicherkorruption und Request Smuggling (CWE-787), DoS, CVSS 4.0 8.7 (Bedingung: ^add (lb|cs) vserver [^ ]+ (HTTP|SSL|SSL_BRIDGE|TCP|SSL_TCP|FTP|NNTP|RTSP|RDP|DNS_TCP|DOT|SIP_TCP|SIP_SSL|DIAMETER|SSL_DIAMETER|MYSQL|MSSQL|ORACLE|SMPP|MQTT|MQTT_TLS|MONGO|MONGO_TLS|PROXY|SSL_PROXY|USER_TCP|USER_SSL_TCP|HTTP_QUIC) |^add vpn vserver [^ ]+ SSL  konfiguriert)
+  [ROT]   Build 14.1-73.41 ist VERWUNDBAR gegen CVE-2026-141118 (CTX697390), Fix ab 14.1-73.64: Advanced-Policy-Ausdruecke oder WASM-Modul, Speicherkorruption (CWE-787), DoS, CVSS 4.0 8.7; das Muster des Bulletins trifft auch jedes Gateway und jeden AAA-vServer. Ausdrucksbegriffe TCP und UDP nur in der Form CLIENT./SERVER. gelesen (Annahme); Wortgrenzen des Bulletins als Leerzeichen geschrieben (Bedingung: ^enable ns feature .* (IC|SSLVPN|AAA)( |$)|^add (vpn|authentication) vserver |-enableHaObjPersist( |$)|-invalObjects( |$)|^add wasm module |^add feo policy |^add contentinspection policy |(CLIENT|SERVER)\.(TCP|UDP)\.|MSSQL\.|AUTH_KEYID|XPATH|XML_DECRYPT|URLSET konfiguriert)
+  [ROT]   Build 14.1-73.41 ist VERWUNDBAR gegen CVE-2026-141120 (CTX697390), Fix ab 14.1-73.64: Core Packet Processing (IPv6, ICMP, L3), Speicherfehler (CWE-125): Informationsabfluss und DoS laut Hersteller, CVSS 4.0 8.8; jede Appliance unter dem Fix-Build, keine Konfigbedingung, Management- und Datenpfad
+  [ROT]   Build 14.1-73.41 ist VERWUNDBAR gegen CVE-2026-141121 (CTX697390), Fix ab 14.1-73.64: Management-Ebene, Privilege Escalation (CWE-74), CVSS 4.0 8.7; setzt ein angemeldetes Konto mit Zugriff auf die Management-Schnittstelle (NSIP, CLIP, SNIP mit Management-Zugriff) voraus
+  [INFO]  Ziel-Build fuer diesen Train: 14.1-73.66 (veroeffentlichter Build, Quelle in der Regeldatei an RELEASED_*; Fix-Stand des Bulletins ab 14.1-73.64)
   [INFO]  Letzter Boot: 2026-10-06 12:55 (N Tage)
 
 == 2 Exposure ==
@@ -80,6 +86,7 @@ Whitelist: nicht vorhanden (REPO/ns_quickcheck.whitelist); alle Befunde ungefilt
           |  5120     1 nobody   Mon Oct 12 05:22:13 2026     /usr/bin/perl /netscaler/ns_monuploadd_err.pl -WR
   [ROT]   Kindprozess des Monitor-Scripts (PID 5120) ist Shell oder Downloader - Ausfuehrung einer Log-Injection:
           | sh -c id 
+  [INFO]  netscaler/ns_monuploadd_err.pl: Datei nicht vorhanden; fuer Build 14.1-73.41 ist kein Stock-Stand hinterlegt (nur Dokumentation)
   [ROT]   Aktive Verbindung zu einem Payload-Host oder bekannter Angreifer-Adresse:
           | nobody perl 5131 5 tcp4 192.0.2.20:51000 143.198.7.94:443
   [GELB]  Lokale System-User neben nsroot: sec_monitor - jeden bestaetigen (Angreifer legen eigene an, z. B. sec_monitor)
@@ -103,5 +110,5 @@ Adressen dieses Laufs, aufgenommen in ns_quickcheck_observed_ips.tsv:
   4 Eintrag/Eintraege; reine Liste ohne vertraute Adressen: grep -v '^#' ns_quickcheck_observed_ips.tsv | grep -v '^trusted_' | cut -f2 | sort -u
 
 
-Erstellt mit netscaler-quickcheck V (Regelstand 2026-11-29), Apache 2.0, ceterion AG: ceterion.com/netscaler-quickcheck
-RESULT host=gw-01 build=14.1-73.41 mode=offline cli=none window=1000000h saml=1 vuln96=0 vuln_open=11 vuln63=1 vuln79=1 isn_open=1 traces=1 mitigation=0 unsaved=0 save_missing=0 compromise=1 red=22 yellow=7 orange=0 blocked_seen=0 trusted_seen=0 shell_sessions=0 shell_suspect=0 crashes=0 new=0 gone=0 lang=de coverage=full action=FORENSICS_FIRST rules=2026-11-29 script_sha256=X rules_sha256=e1e7830f4eb1c4f7db0e47a795a66521e7195a6bd48b050d9dd12dcc2c8f78c5 msg_sha256=X custom=none custom_sha256=none cve_custom=0 cve_conflict=0 runtime=Ns
+Erstellt mit netscaler-quickcheck V (Regelstand 2026-12-10b), Apache 2.0, ceterion AG: ceterion.com/netscaler-quickcheck
+RESULT host=gw-01 version=V build=14.1-73.41 mode=offline cli=none window=1000000h saml=1 vuln96=0 vuln_open=17 vuln63=1 vuln79=1 isn_open=1 traces=1 mitigation=0 unsaved=0 save_missing=0 compromise=1 red=28 yellow=7 orange=0 blocked_seen=0 block_list=missing trusted_seen=0 shell_sessions=0 shell_suspect=0 crashes=0 new=0 gone=0 lang=de coverage=full action=FORENSICS_FIRST rules=2026-12-10b script_sha256=X rules_sha256=07f6801dde3692eb40f1d64b82ae28301d22b10e4aff432fc29c2bc4f47643d6 msg_sha256=X custom=none custom_sha256=none cve_custom=0 cve_conflict=0 runtime=Ns

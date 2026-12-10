@@ -38,9 +38,14 @@ HDR_TRUSTED_LIST	Trusted list: %1 entry/entries (ns_quickcheck.trusted_ips)%2. T
 HDR_TRUSTED_BAD_LINES	Trusted list: line(s) %1 skipped (no IPv4 address; format: address ; until ; note)
 HDR_TRUSTED_AND_BLOCKED	%1 is in trusted_ips and in the block list. The block list wins
 HDR_BLOCKED_LIST	Block list: %1 entry/entries (ns_quickcheck.blocked_ips and appliance ACLs). Findings for blocked addresses before the block date become ORANGE (covered)
-HDR_BLOCKED_NODATE_WARN	Block list: %1 entry/entries without a block date (line(s) %2%3): marked only, no ORANGE, no check after the block date. Enter the date (YYYY-MM-DD) as the second field
+HDR_BLOCKED_NODATE_WARN	Block list: %1 entry/entries without a block date (line(s) %2%3): marked only, no ORANGE, no check after the block date. Enter the date (YYYY-MM-DD, optionally with a time HH:MM) as the second field
 HDR_BLOCKED_NODATE_MORE_FRAG	 and %1 more
 HDR_BLOCKED_BAD_LINES	Block list: line(s) %1 skipped (no IPv4 address; format: address ; since ; note)
+HDR_BLOCK_LIST_INFO	Block list of the block script: %1 entry/entries read (%2); if an address has several lines, the latest block date applies
+HDR_BLOCK_LIST_BAD_LINES	Block list %1: line(s) %2 skipped (no IPv4 address; format: address ; since ; note)
+HDR_BLOCK_LIST_IGNORED	Block list %1 not read: file is writable for group or others (chmod 600)
+HDR_BLOCKED_FUTURE_WARN	Block list %1: line(s) %2 skipped, block time is in the future
+HDR_SERVICE_USERS_INFO	Service accounts (SERVICE_USERS): %1. Their account and binding lines in the config diff are INFO, changes to their command policy yellow
 HDR_IOC_INACTIVE	Rules file format 2: %1 indicator line(s) inactive (source pending or marked for removal)
 HDR_OFFLINE_SOURCE	Source: %1
 HDR_CLI_OFF	CLI layer off: %1
@@ -70,7 +75,7 @@ BUILD_CVE_FIX_INVALID_FRAG	%1 %2: fix build '%3' invalid
 BUILD_CVE_COND_FRAG	 (condition: %1 configured)
 BUILD_VULN_NOFIX_RED	Build %1 is VULNERABLE to %2 (%3), no fix build published: %4
 BUILD_VULN_RED	Build %1 is VULNERABLE to %2 (%3), fixed in %4: %5
-BUILD_TARGET_RELEASED	Target build for this train: %1-%2 (published build per release notes; bulletin fix level from %1-%3)
+BUILD_TARGET_RELEASED	Target build for this train: %1-%2 (published build, source in the rules file at RELEASED_*; bulletin fix level from %1-%3)
 BUILD_TARGET	Target build for this train: %1-%2
 BUILD_ALL_FIXED_OK	Build %1 contains all %2 fix(es) for %3%4%5
 BUILD_FIX_NA_FRAG	, %1 CVE(s) without configured condition
@@ -128,11 +133,12 @@ ADDR_SRC_SHELL	auth.log logon before a shell session with suspicious commands
 TRACE_COV_ROTATION_FRAG	 %1 reaches back only to %2 (%3 files, about %4 days per rotation);
 TRACE_COV_ROTATION_INFO	Log stock shorter than the window (starts %1):%2 older events can no longer be checked, the cumulative address list keeps them; shorten the window or enlarge the rotation in /etc/newsyslog.conf
 PROFILE_INFO	Runtime per block (QC_PROFILE=1; start-end duration): %1
-CMP_PREV_INFO	Comparison with the last run (%1): %2 finding(s) new, %3 gone
+CMP_PREV_INFO	Comparison with the last run of the same window (%1): %2 finding(s) new, %3 gone
 CMP_PREV_NEW_DET	New:           %1
 CMP_PREV_GONE_ROW	%1 (%2): %3
 CMP_PREV_GONE_DET	Gone:          no longer in the log stock or fixed; addresses remain in ns_quickcheck_observed_ips.tsv
-CMP_PREV_SAME_INFO	Comparison with the last run (%1): no new and no vanished red/yellow findings
+CMP_PREV_SAME_INFO	Comparison with the last run of the same window (%1): no new and no vanished red/yellow findings
+CMP_PREV_NO_WINDOW_INFO	No comparison with the last run: no earlier run with a window of %1 h in the report directory
 TRACE_COV_NO_NSLOG_FRAG	 ns.log family missing in the window;
 TRACE_COV_NO_HTTPACCESS_FRAG	 httpaccess missing in the window (dropper, probing, sources);
 TRACE_COV_UNREADABLE_FRAG	 %1 log file(s) not readable;
@@ -240,14 +246,27 @@ TRACE_DROP_COVERED_TODO_DET	To do: nothing. The next run shows whether the block
 BLOCK_LEAK_RED	Block not effective: %1 blocked address(es) reach the appliance again after their block date:
 BLOCK_LEAK_ROW	%1 blocked since %2%3: %4 event(s) after the block date, the last at %5 (%6)
 BLOCK_MORE_DET	and %1 more address(es); shown are the 20 with the most events
-BLOCK_LEAK_TODO_DET	To do: check the block. Does the rule exist and is it active, has its lifetime expired, does it sit before or behind the gateway? Also possible: IPv6, another route, NAT address blocked instead of the source, wrong date in ns_quickcheck.blocked_ips.
+BLOCK_LEAK_TODO_DET	To do: check the block. Rule active: check the route of the traffic (another port, IPv6, NAT address blocked instead of the source, block before or behind the gateway). No rule active: renew the block. Otherwise: check the date in the block list named.
 BLOCK_UNSURE_YEL	%1 blocked address(es) seen in the window, before or after the block cannot be decided (%2 on the block day, %3 without a block date):
-BLOCK_UNSURE_DAY_ROW	%1 blocked since %2%3: %4 event(s) on the block day, the last at %5 (%6). The block list has no time of day
+BLOCK_UNSURE_DAY_ROW	%1 blocked since %2%3: %4 event(s) on the block day, the last at %5 (%6). Entry without a time
 BLOCK_UNSURE_NODATE_ROW	%1 blocked without a date%2%3: %4 event(s), the last at %5 (%6)
 BLOCK_UNSURE_ACL_ROW	%1 appliance ACL from ns.conf, without a date%2%3: %4 event(s), the last at %5 (%6)
-BLOCK_UNSURE_TODO_DET	To do: enter the block date in ns_quickcheck.blocked_ips. If the address returns on a day after the block date, the finding becomes red.
+BLOCK_UNSURE_DAY_TODO_DET	On the block day: nothing to do. On the next day the line disappears, or it becomes red if the address returns. With a time in the block date the block day can be decided as well.
+BLOCK_UNSURE_NODATE_TODO_DET	Without a date: add the block date in the block list named. If the address returns after it, the finding becomes red.
+BLOCK_UNSURE_ACL_TODO_DET	ACL from ns.conf: the config has no block date. To check whether the block is effective, enter the address with a date in the operator block list.
+BLOCK_SRC_FRAG	. List: %1
+BLOCK_ACL_ON_FRAG	. Simple ACL active (%1): %2, %3, hits %4
+BLOCK_ACL_OFF_FRAG	. No simple ACL active
+BLOCK_ACL_SRC_QCB_FRAG	block script
+BLOCK_ACL_SRC_OTHER_FRAG	other rule
+BLOCK_ACL_REST_FRAG	%1 min left
+BLOCK_ACL_NOTTL_FRAG	no lifetime
+BLOCK_ACL_ANYPORT_FRAG	all ports
+BLOCK_ACL_PORT_FRAG	port %1
+BLOCK_ACL_SNAPSHOT_DET	Simple ACL: state at the time of the run, matched by the source address of the rule. Rule active and hits 0 with events after the block: the traffic bypasses the rule, for example on another port.
+BLOCK_QCB_NORULE_INFO	Block list %3: %1 of %2 address(es) without an active simple ACL (lifetime expired or never set); state at the time of the run, no finding
 BLOCK_NODATE_YEL	Block list: %1 entry/entries without a block date (line(s) %2%3)
-BLOCK_NODATE_TODO_DET	To do: add the date (YYYY-MM-DD) as the second field. Without a date no finding becomes ORANGE, and whether the block is effective cannot be checked for these addresses.
+BLOCK_NODATE_TODO_DET	To do: add the date (YYYY-MM-DD, optionally with a time HH:MM) as the second field. Without a date no finding becomes ORANGE, and whether the block is effective cannot be checked for these addresses.
 BLOCK_KIND_ACC_FRAG	request(s)
 BLOCK_KIND_AAA_FAIL_FRAG	AAA failure(s)
 BLOCK_KIND_AAA_OK_FRAG	AAA success(es)
@@ -425,12 +444,16 @@ CHECK_MONITOR_CHILD_RED	Child process of the monitor script (PID %1) is a shell 
 CHECK_HASH_NO_STOCK	%1: sha256 %2 (no stock value stored for build %3, documentation only)
 CHECK_HASH_STOCK_OK	%1: hash matches the stock value for %2
 CHECK_HASH_MISMATCH_RED	%1: hash differs from the stock value for %2 (is %3) - file modified
+CHECK_HASH_ABSENT_OK	%1: not present, as in the stock state of %2
+CHECK_HASH_FILE_MISSING	%1: file not present; no stock state on file for build %2 (documentation only)
+CHECK_HASH_PRESENT_YEL	%1 exists (modified %3, sha256 %4), the stock state of %2 does not contain the file - clarify its origin
 CHECK_OUTBOUND_RED	Active connection to a payload host or known attacker address:
 CHECK_LOCAL_USERS_YEL	Local system users besides nsroot: %1 - confirm each one (attackers create their own, e.g. sec_monitor)
 CHECK_SEC_MONITOR_RED	System user sec_monitor = known backdoor (LevelBlue)
 CHECK_EPA_NOAUTH_RED	EPA default group NO_AUTH in ns.conf - EPA effectively off (Wiz payload)
 CHECK_SH_SETUID_RED	/bin/sh has setuid/setgid (%1) - post-exploitation step
-CHECK_SVC_USER_CHANGED	Service user of this procedure (%1) was created or changed between the last two saves (%2 line(s), no finding)
+CHECK_SVC_USER_CHANGED	Service account (%1): %2 config line(s) created or changed between the last two saves (no finding):
+CHECK_SVC_POLICY_YEL	%1 config line(s) on the command policy of a service account created or changed between %2 and %3 - check the rights:
 CHECK_SAVED_DIFF_RED	%1 saved config change(s) to users, auth, EPA or management between %2 and %3 - confirm each one:
 CHECK_SAVED_DIFF_YEL	%1 saved config change(s) to security-relevant objects between %2 and %3:
 CHECK_DIFF_ADDED	[new]
@@ -441,9 +464,12 @@ CHECK_UNSAVED_YEL	%1 unsaved line(s) in the running config (own change without s
 CHECK_DIFF_RUNNING_ONLY	[running only]
 CHECK_DIFF_SAVED_ONLY	[saved only]
 CHECK_UNSAVED_NONE_OK	Running config matches ns.conf (no unsaved changes)
-CHECK_RUNNING_EMPTY	show ns runningConfig returned no usable output
+CHECK_RUNNING_WARN	show ns runningConfig returned no usable output: %1. The comparison of running and saved config is skipped in this run; check the command policy of the service account (README 3.1)
+CHECK_RUNNING_NOOUT_FRAG	no output
 CHECK_AAA_SESSIONS	Active AAA sessions: %1 line(s) (details in the report)
-CHECK_SIMPLEACL	Simple ACLs present: %1 line(s)
+CHECK_SIMPLEACL	Simple ACLs: %1 rule(s), %2 with a lifetime%3
+CHECK_SIMPLEACL_QCB_FRAG	, %1 from the block script (prefix %2)
+CHECK_SIMPLEACL_WARN	Simple ACLs not readable (show ns simpleacl): %1. The simple ACL note at the block finding is omitted in this run
 CHECK_CMP_NO_SPACE	--compare %1: not enough space under %2 (%3 KB free, about %4 KB needed) - set %5 not extracted
 CHECK_CMP_EXTRACT_FAIL	--compare %1: set %2 could not be extracted (%3)
 CHECK_CMP_NO_SET	--compare %1: no snapshot set found in %2/out
@@ -514,12 +540,12 @@ ADDR_STATUS_KNOWN	known since %1, on %2 day(s)
 ADDR_BLOCKED_NO	Block list: no
 ADDR_BLOCKED_SINCE	blocked since %1
 ADDR_RUN_LIST_TOTAL	  %1 entry/entries. Plain list without trusted addresses: grep -v '^#' ns_quickcheck_observed_ips.tsv | grep -v '^trusted_' | cut -f2 | sort -u
-ADDR_IPS_HEAD1	# observed external addresses of this run, summarized per category: kategorie TAB adresse TAB anzahl TAB beobachtung TAB gesperrt (bemerkung|seit from ns_quickcheck.blocked_ips or netscaler ACL; internal, remove before sharing) TAB accounts TAB accounts_ok TAB fails_no_account (AAA categories only: distinct accounts with failures, with successes, failures without an account name; accounts is a lower bound when fails_no_account > 0; empty otherwise)
+ADDR_IPS_HEAD1	# observed external addresses of this run, summarized per category: kategorie TAB adresse TAB anzahl TAB beobachtung TAB gesperrt (bemerkung|seit from ns_quickcheck.blocked_ips or netscaler ACL; internal, remove before sharing) TAB accounts TAB accounts_ok TAB fails_no_account (AAA categories only: distinct accounts with failures, with successes, failures without an account name; accounts is a lower bound when fails_no_account > 0; empty otherwise) TAB reason TAB account_addresses TAB accounts_norm (since 18.24: reason = machine_rate, machine_accounts, machine_net, sleeper, bf_account, injection_access, injection_line or empty; account_addresses = addresses hitting the same account, bf_account only; accounts_norm = accounts without the suffix @domain)
 ADDR_IPS_HEAD2	# Categories: payload_download_host (named in the injection payload), injection_source (logon request at attempt time, behind NAT the NAT address),
 ADDR_IPS_HEAD3	#   dropper_requester (requests to nsgclient paths; legitimate Linux clients possible), outbound_hit (active connection to an attacker address), blocked_leak (blocked address seen again after its block date, 18.22)
 ADDR_IPS_HEAD4	# Check before building a block list: shared infrastructure (CDN, Cloudflare WARP, proxies, NAT) blocks bystanders too. No RFC 1918 or own addresses.
 ADDR_CUM_HEAD1	# ns_quickcheck_observed_ips.tsv - cumulative address list of this appliance, updated per run. Host %1, since %2, %3 entries, as of %4
-ADDR_CUM_HEAD2	# Columns: kategorie TAB adresse TAB anzahl_zuletzt TAB zuletzt_fenster_h TAB anzahl_max TAB max_fenster_h TAB tage TAB zuerst_gesehen TAB zuletzt_gesehen TAB beobachtung TAB gesperrt (bemerkung|seit; internal, remove before sharing) TAB accounts_max TAB accounts_ok_max (since 18.16: highest account counts of any run; empty on rows from older runs = unknown, not 0)
+ADDR_CUM_HEAD2	# Columns: kategorie TAB adresse TAB anzahl_zuletzt TAB zuletzt_fenster_h TAB anzahl_max TAB max_fenster_h TAB tage TAB zuerst_gesehen TAB zuletzt_gesehen TAB beobachtung TAB gesperrt (bemerkung|seit; internal, remove before sharing) TAB accounts_max TAB accounts_ok_max (since 18.16: highest account counts of any run; empty on rows from older runs = unknown, not 0) TAB reason TAB account_addresses_max TAB accounts_norm_max (since 18.24: strongest reason ever seen in the order machine_rate, machine_accounts, machine_net, sleeper, bf_account; highest values of any run; empty on older rows = unknown)
 ADDR_CUM_HEAD3	# anzahl_zuletzt = hits of the last run in its window (zuletzt_fenster_h hours); anzahl_max = highest value ever seen, with its window. Not a sum: every run reads the same logs again.
 ADDR_CUM_HEAD4	# tage = calendar days on which a run saw the address (several runs per day count once). Files from script versions before 17.28 (sum, runs) are taken over, their old numbers are too high. For clean values delete the file, it rebuilds itself.
 ADDR_CUM_HEAD5	# Categories: payload_download_host, injection_source, dropper_requester, outbound_hit, blocked_leak (meaning: README 5.2)

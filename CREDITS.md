@@ -16,7 +16,7 @@ Every value in the rules file names its publisher on its own line; `ns_quickchec
 | Publisher | What we use | Lines today |
 |---|---|---|
 | CISA, Code & Media Analysis | consolidated indicator list for CVE-2026-88771 and 88772 (addresses, domains, hashes, paths), SIGMA rule 261399 r1, TLP:CLEAR | 73 |
-| Citrix (Cloud Software Group) | CVE table: fix builds and configuration conditions from CTX697096, CTX697174, CTX697191, CTX697263, CTX697305; release-notes build history | 164 |
+| Citrix (Cloud Software Group) | CVE table: fix builds and configuration conditions from CTX697096, CTX697174, CTX697191, CTX697263, CTX697305, CTX697390; release-notes build history | 208 |
 | Zscaler ThreatLabz | webshell names and paths, dropper hosts and addresses from the analysis of 2026-10-16 | 47 |
 | Palo Alto Networks, Unit 42 | pre-disclosure activity, exploit chain, web shell analysis, addresses and hashes | 23 |
 | LevelBlue SpiderLabs | post-exploitation files under LogonPoint, login-name injection variants, addresses | 5 |

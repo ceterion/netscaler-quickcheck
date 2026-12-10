@@ -1,10 +1,10 @@
-ns_quickcheck V  host=gw-01  modus=offline  fenster=1000000h  regeln=2026-11-29  cli=none  TS
+ns_quickcheck V  host=gw-01  modus=offline  fenster=1000000h  regeln=2026-12-10b  cli=none  TS
   [INFO]  Sperrliste: 2 Eintrag/Eintraege (ns_quickcheck.blocked_ips und ACLs der Appliance); Befunde zu gesperrten Adressen vor dem Sperrdatum werden ORANGE (abgedeckt)
 Quelle: REPO/docs/testdata/fixtures/blocked
 Whitelist: nicht vorhanden (REPO/ns_quickcheck.whitelist); alle Befunde ungefiltert
 
 == 1 Build ==
-  [OK]    Build 14.1-73.57 enthaelt alle 41 Fix(es) fuer 14.1 der Regeldatei
+  [OK]    Build 14.1-73.64 enthaelt alle 52 Fix(es) fuer 14.1 der Regeldatei
   [INFO]  Letzter Boot: 2026-10-06 12:55 (N Tage)
 
 == 2 Exposure ==
@@ -30,8 +30,8 @@ Whitelist: nicht vorhanden (REPO/ns_quickcheck.whitelist); alle Befunde ungefilt
   [INFO]  Anmeldungen nicht geprueft: keine auth.log-Datei im Fenster (1000000h)
   [OK]    Keine Gateway-Anmeldefehler im Fenster
   [ROT]   Sperre greift nicht: 1 gesperrte Adresse(n) erreichen die Appliance nach ihrem Sperrdatum erneut:
-          | 198.51.100.45    Sperre ab 2026-10-15 [Bemerkung: INC-2 Fixture, Sperre vor den Requests (greift nicht)]: 1 Ereignis(se) nach dem Sperrdatum, zuletzt 2026-10-21 03:15 (1 Request(s))
-          | Zu tun: Sperre pruefen. Ist die Regel vorhanden und aktiv, ist ihre Laufzeit abgelaufen, sitzt sie vor oder hinter dem Gateway? Auch moeglich: IPv6, anderer Weg, NAT-Adresse gesperrt statt Quelle, falsches Datum in ns_quickcheck.blocked_ips.
+          | 198.51.100.45    Sperre ab 2026-10-15 [Bemerkung: INC-2 Fixture, Sperre vor den Requests (greift nicht)]: 1 Ereignis(se) nach dem Sperrdatum, zuletzt 2026-10-21 03:15 (1 Request(s)). Liste: ns_quickcheck.blocked_ips
+          | Zu tun: Sperre pruefen. Regel aktiv: Weg des Verkehrs pruefen (anderer Port, IPv6, NAT-Adresse statt Quelle gesperrt, Sperre vor oder hinter dem Gateway). Keine Regel aktiv: Sperre erneuern. Sonst: Datum in der genannten Sperrliste pruefen.
 
 == 5 Kompromittierungs-Schnellcheck ==
   [INFO]  Monitor-Script laeuft unter dem Stock-Daemon (PID 4410, Parent: /netscaler/monuploadd monuploadd -P ) - regulaerer Mechanismus
@@ -53,5 +53,5 @@ Adressen dieses Laufs, aufgenommen in ns_quickcheck_observed_ips.tsv:
   3 Eintrag/Eintraege; reine Liste ohne vertraute Adressen: grep -v '^#' ns_quickcheck_observed_ips.tsv | grep -v '^trusted_' | cut -f2 | sort -u
 
 
-Erstellt mit netscaler-quickcheck V (Regelstand 2026-11-29), Apache 2.0, ceterion AG: ceterion.com/netscaler-quickcheck
-RESULT host=gw-01 build=14.1-73.57 mode=offline cli=none window=1000000h saml=0 vuln96=0 vuln_open=0 vuln63=0 vuln79=0 isn_open=0 traces=0 mitigation=0 unsaved=0 save_missing=0 compromise=0 red=1 yellow=0 orange=1 blocked_seen=2 trusted_seen=0 shell_sessions=0 shell_suspect=0 crashes=0 new=0 gone=0 lang=de coverage=full action=INVESTIGATE rules=2026-11-29 script_sha256=X rules_sha256=e1e7830f4eb1c4f7db0e47a795a66521e7195a6bd48b050d9dd12dcc2c8f78c5 msg_sha256=X custom=none custom_sha256=none cve_custom=0 cve_conflict=0 runtime=Ns
+Erstellt mit netscaler-quickcheck V (Regelstand 2026-12-10b), Apache 2.0, ceterion AG: ceterion.com/netscaler-quickcheck
+RESULT host=gw-01 version=V build=14.1-73.64 mode=offline cli=none window=1000000h saml=0 vuln96=0 vuln_open=0 vuln63=0 vuln79=0 isn_open=0 traces=0 mitigation=0 unsaved=0 save_missing=0 compromise=0 red=1 yellow=0 orange=1 blocked_seen=2 block_list=missing trusted_seen=0 shell_sessions=0 shell_suspect=0 crashes=0 new=0 gone=0 lang=de coverage=full action=INVESTIGATE rules=2026-12-10b script_sha256=X rules_sha256=07f6801dde3692eb40f1d64b82ae28301d22b10e4aff432fc29c2bc4f47643d6 msg_sha256=X custom=none custom_sha256=none cve_custom=0 cve_conflict=0 runtime=Ns

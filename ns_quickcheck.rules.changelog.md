@@ -4,6 +4,50 @@ Ein Eintrag je Änderung ab dem ersten veröffentlichten Regelstand (2026-10-19)
 
 ---
 
+## 2026-12-10b (veroeffentlichter Build 73.66, Stock-Stand "absent", Wortgrenze)
+
+Quelle: Lab-Laeufe vom 10.12.2026 auf der VM ns (14.1-73.58, danach Upgrade auf 14.1-73.66). Kein neues Bulletin; CTX697390 steht unveraendert auf "Initial Publication".
+
+- `RELEASED_14_1="73.66"`: das Upgrade im Lab ergab Build 14.1-73.66, das Bulletin nennt 73.64 als Fix-Stand. Der Report nennt 73.66 als Ziel-Build. Die Release-Notes des Builds sind nicht eingesehen.
+- `STOCK_FILE_HASHES`: neue Zeile `netscaler/ns_monuploadd_err.pl::absent::14.1-73.66`. Der Build liefert die Datei nicht mehr aus (`ls`: "No such file or directory", `/netscaler/monuploadd` laeuft). Ab Script 18.28: Datei fehlt = Stock-Stand, Datei existiert = Gelb. Eine Messung; andere Builds und Trains ohne Eintrag.
+- CVE-2026-120866 (CTX697305, BGP): Bedingung ohne `\b`, jetzt `.* BGP( |$)`. Die Zeilen der Tabelle laufen im Script durch `echo`; je nach Shell wird `\b` dabei zum Steuerzeichen, das Muster traf in der Test-Shell nie und war auf der Appliance ungetestet. Bedeutung unveraendert.
+- Keine neuen CVE-Zeilen, keine neuen Angriffsmuster.
+
+| Variable | Inhalt | Quelle |
+|---|---|---|
+| `RELEASED_14_1` | 73.66 | Lab-Installation 10.12. |
+| `STOCK_FILE_HASHES` | Zeile `absent` fuer 14.1-73.66 | Lab 10.12. |
+| `CVE_TABLE` | vier Zeilen 120866: Bedingung umgeschrieben | eigene Pruefung |
+
+**Vorher:** 2026-12-10 | **Nachher:** SHA-256 07f6801dde3692eb40f1d64b82ae28301d22b10e4aff432fc29c2bc4f47643d6
+**Test:** runtest Abschnitt 21 (absent, fehlende Datei); Lint gegen `\b` in `CVE_TABLE`; Referenzen neu erzeugt
+
+## 2026-12-10 (CTX697390: 11 CVEs, Fix 14.1-73.64 / 13.1-64.43)
+
+Quelle: Citrix-Bulletin CTX697390 vom 10.12.2026, Direktabruf am 10.12. (Erstellt 12:37, geaendert 12:39, Change Log "Initial Publication"). Das Bulletin nennt keine Ausnutzung, keine Indikatoren und keinen Workaround. Stand 10.12.
+
+- 44 neue Zeilen in `CVE_TABLE`: CVE-2026-141111 bis 141121 fuer 14.1 (73.64), 13.1 (64.43), 14.1-FIPS (73.64) und 13.1-FIPS (37.296).
+- 141120 (Core Packet Processing, 8.8) und 141121 (Management-Ebene, 8.7, angemeldetes Konto noetig) mit Bedingung `all`.
+- Bedingungen aus "Steps to Determine if a NetScaler Deployment Meets the CVE Preconditions". Fuer 141115 nennt das Bulletin Muster; fuer 141113, 141118 und 141119 Beispielzeilen oder Optionslisten, die Ableitung steht im Zeilentext.
+- 141113: `add HA node` gehoert laut Bulletin zu den Bedingungen, ein HA-Paar genuegt.
+- 141114: die Authentifizierungsart steht in `/nsconfig/ZebOS.conf`, die das Script nicht liest; geprueft wird nur das Routing-Feature.
+- 141118: das Muster des Bulletins trifft jedes Gateway. Wortgrenzen (`\b`) sind als Leerzeichen geschrieben, weil `echo` sie je nach Shell als Steuerzeichen ausgibt.
+- Nicht in der Tabelle: 141110 (NetScaler SVM, Authentication Bypass 9.4); das Script laeuft auf der Instanz. Im Kopfkommentar genannt, ebenso CTX697402 (Console), CTX697414 und CTX697419 (SecurAccess-Clients).
+- `FIX_*` um Slot D ergaenzt.
+- `RELEASED_14_1` leer gesetzt: 73.58 liegt unter dem neuen Fix-Stand und waere sonst das genannte Ziel. Ob der veroeffentlichte Build von 73.64 abweicht, ist nicht geprueft.
+- `STOCK_FILE_HASHES` unveraendert: fuer 14.1-73.64 liegt kein gemessener Wert vor, das Script meldet dort INFO "nicht hinterlegt".
+- Keine neuen Angriffsmuster.
+
+| Variable | Inhalt | Quelle |
+|---|---|---|
+| `CVE_TABLE` | 44 Zeilen CTX697390 | Bulletin 10.12. |
+| `FIX_14_1`, `FIX_13_1`, `FIX_13_1_FIPS`, `FIX_14_1_FIPS` | Slot D | dito |
+| `RELEASED_14_1` | leer | Folge des neuen Fix-Stands |
+| `RULES_SOURCE` | CTX697305 nachgetragen, CTX697390 ergaenzt | |
+
+**Vorher:** 2026-11-29 | **Nachher:** SHA-256 85756b2a52a3699a3940bde431f59c475bb6b6802b67e42881ddbb5194321d7d
+**Test:** Fixtures auf Build 14.1-73.64 gehoben (27 Stueck); compromised und php2shell zeigen sechs neue offene CVEs (141111, 141115, 141117, 141118, 141120, 141121); Referenzen neu erzeugt
+
 ## 2026-11-29 (Quellkommentar)
 
 Kommentar an `RELEASED_14_1` auf die Release-Notes von Citrix als einzige Quelle gekuerzt. Keine Aenderung an Mustern, Bedingungen oder Builds.
